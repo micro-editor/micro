@@ -44,7 +44,17 @@ func (h *RawPane) HandleEvent(event tcell.Event) {
 		h.Buf.Insert(h.Cursor.Loc, fmt.Sprintf(": %s", e.Name()))
 	}
 
-	h.Buf.Insert(h.Cursor.Loc, fmt.Sprintf(": %q\n", event.EscSeq()))
+	if e, ok := event.(*tcell.EventPaste); ok {
+		var name string
+		if e.Start() {
+			name = "Start"
+		} else {
+			name = "End"
+		}
+		h.Buf.Insert(h.Cursor.Loc, fmt.Sprintf(": %s", name))
+	}
+
+	h.Buf.Insert(h.Cursor.Loc, fmt.Sprintf(": %q\n", eventEscSeq(event)))
 
 	h.Relocate()
 }
