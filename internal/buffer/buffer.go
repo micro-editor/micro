@@ -785,7 +785,7 @@ func resolveIncludes(syndef *highlight.Def) {
 		return
 	}
 
-	var files []*highlight.File
+	resolved := 0
 	for _, f := range config.ListRuntimeFiles(config.RTSyntax) {
 		data, err := f.Data()
 		if err != nil {
@@ -806,16 +806,19 @@ func resolveIncludes(syndef *highlight.Def) {
 					screen.TermMessage("Error parsing syntax file " + f.Name() + ": " + err.Error())
 					continue
 				}
-				files = append(files, file)
+				err = highlight.ResolveInclude(syndef, file)
+				if err != nil {
+					screen.TermMessage("Error parsing syntax file " + f.Name() + ": " + err.Error())
+					continue
+				}
+				resolved++
 				break
 			}
 		}
-		if len(files) >= len(includes) {
+		if resolved >= len(includes) {
 			break
 		}
 	}
-
-	highlight.ResolveIncludes(syndef, files)
 }
 
 // UpdateRules updates the syntax rules and filetype for this buffer
