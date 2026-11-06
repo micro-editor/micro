@@ -589,6 +589,11 @@ func doSetGlobalOptionNative(option string, nativeValue any) error {
 		}
 	} else if option == "infobar" || option == "keymenu" || option == "tabalways" {
 		Tabs.Resize()
+	} else if option == "gutterchars" {
+		// plugins may set it in preinit(), before the tabs exist
+		if Tabs != nil {
+			Tabs.Resize()
+		}
 	} else if option == "mouse" {
 		if !nativeValue.(bool) {
 			screen.Screen.DisableMouse()

@@ -168,6 +168,13 @@ Here are the available options:
     default value: `unknown`. This will be automatically overridden depending
     on the file you open.
 
+* `gutterchars`: specifies the characters displayed in the gutter next to lines
+   which have a message, for example from the `linter` plugin. The width of the
+   message gutter adjusts to these characters, and an empty string hides it.
+   This setting is `global only`.
+
+    default value: `>>`
+
 * `helpsplit`: sets the split type to be used by the `help` command.
    Possible values:
     * `vsplit`: open help in a vertical split pane
@@ -582,6 +589,7 @@ so that you can see what the formatting should look like.
     "fileformat": "unix",
     "filetype": "unknown",
     "ftoptions": true,
+    "gutterchars": ">>",
     "helpsplit": "hsplit",
     "hlsearch": false,
     "hltaberrors": false,

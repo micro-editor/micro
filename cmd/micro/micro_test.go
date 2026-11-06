@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-errors/errors"
@@ -335,6 +337,104 @@ func TestMultiCursor(t *testing.T) {
 
 func TestSettingsPersistence(t *testing.T) {
 	// TODO
+}
+
+func TestGutterChars(t *testing.T) {
+	file := createTestFile(t, "aaa\nbbb\nccc\n")
+
+	openFile(file)
+
+	buf := findBuffer(file)
+	if buf == nil {
+		t.Fatalf("Could not find buffer %s", file)
+	}
+
+	// The message is on the second line (1-based), so its gutter is marked.
+	buf.AddMessage(buffer.NewMessageAtLine("test", "a message", 2, buffer.MTError))
+	injectKey(tcell.KeyLeft, 0, tcell.ModNone)
+
+	// The first `n` columns of screen row `y` as a string.
+	row := func(y, n int) string {
+		var b strings.Builder
+		for x := 0; x < n; x++ {
+			r, _, _, _ := sim.GetContent(x, y)
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+
+	// The default `gutterchars` (">>") is two columns wide, followed by the
+	// one digit line number and the space after it.
+	assert.Equal(t, "  1 a", row(0, 5))
+	assert.Equal(t, ">>2 b", row(1, 5))
+	assert.Equal(t, "  3 c", row(2, 5))
+
+	setGutterChars := func(chars string) {
+		injectKey(tcell.KeyCtrlE, rune(tcell.KeyCtrlE), tcell.ModCtrl)
+		injectString("set gutterchars " + chars)
+		injectKey(tcell.KeyEnter, rune(tcell.KeyEnter), tcell.ModNone)
+		// DoEvent() displays the state before it consumes the next event, so
+		// pump one more event to render the result of the command.
+		injectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	}
+
+	// A single character narrows the message gutter.
+	setGutterChars(">")
+	assert.Equal(t, " 1 a", row(0, 4))
+	assert.Equal(t, ">2 b", row(1, 4))
+	assert.Equal(t, " 3 c", row(2, 4))
+
+	// A longer string widens it.
+	setGutterChars("->>")
+	assert.Equal(t, "->>2 b", row(1, 6))
+
+	// An empty string removes the message gutter.
+	setGutterChars(`""`)
+	assert.Equal(t, "2 b", row(1, 3))
+
+	// A variation selector takes no column of its own. injectString() cannot
+	// send multibyte characters, so the option is set directly.
+	assert.NoError(t, action.SetGlobalOptionNative("gutterchars", "\u26a0\ufe0f", false))
+	injectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	assert.Equal(t, " 1 a", row(0, 4))
+	assert.Equal(t, "\u26a02 b", row(1, 4))
+
+	// A leading combining character does not hide the characters after it.
+	assert.NoError(t, action.SetGlobalOptionNative("gutterchars", "\u0301>>", false))
+	injectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	assert.Equal(t, ">>2 b", row(1, 5))
+
+	assert.NoError(t, action.SetGlobalOptionNative("gutterchars", ">>", true))
+}
+
+func TestGutterCharsReload(t *testing.T) {
+	file := createTestFile(t, strings.Repeat("x", 300)+"\n")
+
+	openFile(file)
+
+	buf := findBuffer(file)
+	if buf == nil {
+		t.Fatalf("Could not find buffer %s", file)
+	}
+
+	buf.AddMessage(buffer.NewMessageAtLine("test", "a message", 1, buffer.MTError))
+	injectKey(tcell.KeyLeft, 0, tcell.ModNone)
+	injectKey(tcell.KeyEnd, 0, tcell.ModNone)
+
+	reload := func(settings string) {
+		filename := filepath.Join(config.ConfigDir, "settings.json")
+		assert.NoError(t, os.WriteFile(filename, []byte(settings), 0644))
+		action.ReloadConfig()
+	}
+	defer reload("{}")
+
+	// Widening the gutter must not push the cursor out of the view.
+	reload(`{"gutterchars": "-->>"}`)
+
+	view := action.MainTab().CurPane().BufView()
+	x := buf.GetActiveCursor().GetVisualX(false) - view.StartCol
+	assert.Equal(t, 80-len("-->>1 "), view.Width)
+	assert.Less(t, x, view.Width)
 }
 
 // more tests (rendering, tabs, plugins)?
