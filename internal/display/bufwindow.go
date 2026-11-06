@@ -64,7 +64,7 @@ func (w *BufWindow) SetBuffer(b *buffer.Buffer) {
 		}
 
 		if option == "diffgutter" || option == "ruler" || option == "scrollbar" ||
-			option == "statusline" {
+			option == "statusline" || option == "gutterchars" {
 			w.updateDisplayInfo()
 			w.Relocate()
 		}
@@ -149,7 +149,8 @@ func (w *BufWindow) updateDisplayInfo() {
 
 	w.gutterOffset = 0
 	if w.hasMessage {
-		w.gutterOffset += 2
+		_, width := getGutterChars()
+		w.gutterOffset += width
 	}
 	if b.Settings["diffgutter"].(bool) {
 		w.gutterOffset++
@@ -279,19 +280,39 @@ func (w *BufWindow) LocFromVisual(svloc buffer.Loc) buffer.Loc {
 	return w.LocFromVLoc(vloc)
 }
 
+// getGutterChars returns the `gutterchars` option and its width in columns
+func getGutterChars() ([]byte, int) {
+	gutterchars := []byte(config.GetGlobalOption("gutterchars").(string))
+	return gutterchars, util.StringWidth(gutterchars, util.CharacterCount(gutterchars), 1)
+}
+
 func (w *BufWindow) drawGutter(vloc *buffer.Loc, bloc *buffer.Loc) {
-	char := ' '
+	gutterchars, width := getGutterChars()
+	// the message gutter may be clipped in a narrow window
+	end := util.Min(vloc.X+width, w.gutterOffset)
+
 	s := config.DefStyle
 	for _, m := range w.Buf.Messages {
 		if m.Start.Y == bloc.Y || m.End.Y == bloc.Y {
 			s = m.Style()
-			char = '>'
+			for len(gutterchars) > 0 {
+				r, combc, size := util.DecodeCharacter(gutterchars)
+				gutterchars = gutterchars[size:]
+				rw := runewidth.RuneWidth(r)
+				if rw == 0 {
+					continue
+				}
+				if vloc.X+rw > end {
+					break
+				}
+				screen.SetContent(w.X+vloc.X, w.Y+vloc.Y, r, combc, s)
+				vloc.X += rw
+			}
 			break
 		}
 	}
-	for i := 0; i < 2 && vloc.X < w.gutterOffset; i++ {
-		screen.SetContent(w.X+vloc.X, w.Y+vloc.Y, char, nil, s)
-		vloc.X++
+	for ; vloc.X < end; vloc.X++ {
+		screen.SetContent(w.X+vloc.X, w.Y+vloc.Y, ' ', nil, s)
 	}
 }
 

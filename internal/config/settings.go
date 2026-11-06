@@ -116,6 +116,7 @@ var DefaultGlobalOnlySettings = map[string]any{
 	"divchars":       "|-",
 	"divreverse":     true,
 	"fakecursor":     defaultFakeCursor(),
+	"gutterchars":    ">>",
 	"helpsplit":      "hsplit",
 	"infobar":        true,
 	"keymenu":        false,
