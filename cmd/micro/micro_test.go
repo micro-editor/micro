@@ -337,4 +337,38 @@ func TestSettingsPersistence(t *testing.T) {
 	// TODO
 }
 
+func TestSelectionOverColorColumn(t *testing.T) {
+	origScheme := config.Colorscheme
+	defer func() { config.Colorscheme = origScheme }()
+
+	config.Colorscheme = map[string]tcell.Style{
+		"selection":    config.StringToStyle(",blue"),
+		"color-column": config.StringToStyle("red"),
+		"cursor-line":  config.StringToStyle("green"),
+	}
+
+	openFile(createTestFile(t, "0123456789\n"))
+
+	pane := action.MainTab().CurPane()
+	pane.Buf.SetOptionNative("colorcolumn", float64(2))
+	pane.Cursor.SetSelectionStart(buffer.Loc{X: 0, Y: 0})
+	pane.Cursor.SetSelectionEnd(buffer.Loc{X: 5, Y: 0})
+	// a second cursor on the same line enables cursor-line for it
+	pane.SpawnCursorAtLoc(buffer.Loc{X: 8, Y: 0})
+	pane.Display()
+
+	view := pane.BufView()
+	background := func(x int) tcell.Color {
+		_, _, style, _ := sim.GetContent(view.X+x, view.Y)
+		_, bg, _ := style.Decompose()
+		return bg
+	}
+
+	assert.Equal(t, tcell.ColorNavy, background(1))
+	assert.Equal(t, tcell.ColorNavy, background(2))
+	assert.Equal(t, tcell.ColorGreen, background(6))
+
+	pane.Buf.ClearCursors()
+}
+
 // more tests (rendering, tabs, plugins)?

@@ -379,6 +379,53 @@ func (w *BufWindow) showCursor(x, y int, main bool) {
 	}
 }
 
+// getSelectionStyle returns the style of a selected character with the given
+// style. If the selection group defines just a background color, the character
+// keeps its foreground color, otherwise the group is used as is.
+func getSelectionStyle(style tcell.Style) tcell.Style {
+	s, ok := config.Colorscheme["selection"]
+	if !ok {
+		return config.DefStyle.Reverse(true)
+	}
+
+	defFg, defBg, _ := config.DefStyle.Decompose()
+	selFg, selBg, selAttr := s.Decompose()
+	if selFg != defFg || selBg == defBg || selAttr&tcell.AttrReverse != 0 {
+		return s
+	}
+
+	// the foreground color may be unreadable without its own background
+	fg, bg, attr := style.Decompose()
+	if fg == selBg || bg != defBg || attr&tcell.AttrReverse != 0 {
+		return s
+	}
+
+	return addSelectionAttrs(style.Background(selBg), selAttr)
+}
+
+// addSelectionAttrs adds the attributes of the selection group to a style
+func addSelectionAttrs(style tcell.Style, attr tcell.AttrMask) tcell.Style {
+	if attr&tcell.AttrBold != 0 {
+		style = style.Bold(true)
+	}
+	if attr&tcell.AttrBlink != 0 {
+		style = style.Blink(true)
+	}
+	if attr&tcell.AttrDim != 0 {
+		style = style.Dim(true)
+	}
+	if attr&tcell.AttrItalic != 0 {
+		style = style.Italic(true)
+	}
+	if attr&tcell.AttrUnderline != 0 {
+		style = style.Underline(true)
+	}
+	if attr&tcell.AttrStrikeThrough != 0 {
+		style = style.StrikeThrough(true)
+	}
+	return style
+}
+
 // displayBuffer draws the buffer being shown in this window on the screen.Screen
 func (w *BufWindow) displayBuffer() {
 	b := w.Buf
@@ -622,6 +669,9 @@ func (w *BufWindow) displayBuffer() {
 			}
 
 			if highlight {
+				// selected search results are drawn like any other selected text
+				charStyle := style
+
 				if w.Buf.HighlightSearch && w.Buf.SearchMatch(bloc) {
 					style = config.DefStyle.Reverse(true)
 					if s, ok := config.Colorscheme["hlsearch"]; ok {
@@ -643,10 +693,12 @@ func (w *BufWindow) displayBuffer() {
 						(bloc.GreaterEqual(c.CurSelection[0]) && bloc.LessThan(c.CurSelection[1]) ||
 							bloc.LessThan(c.CurSelection[0]) && bloc.GreaterEqual(c.CurSelection[1])) {
 						// The current character is selected
-						style = config.DefStyle.Reverse(true)
+						style = getSelectionStyle(charStyle)
 
-						if s, ok := config.Colorscheme["selection"]; ok {
-							style = s
+						// selection with non-default background takes precedence
+						// over cursor-line and color-column
+						if _, bg, _ := style.Decompose(); bg != defBg {
+							preservebg = true
 						}
 					}
 

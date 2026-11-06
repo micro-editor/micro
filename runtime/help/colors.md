@@ -178,7 +178,12 @@ Here is a list of the colorscheme groups that you can use:
 * underlined
 * error
 * todo
-* selection (Color of the text selection)
+* selection (Color of the text selection. If the group defines just a
+  background color, e.g. `",blue"`, the selected text in a buffer keeps its
+  foreground color and attributes, except for text which has a background
+  color of its own or the same color as the selection. Otherwise the group is
+  applied as is. If the group is not defined, the selected text is shown in
+  the reversed default colors)
 * statusline (Color of the statusline)
 * statusline.inactive (Color of the statusline of inactive split panes)
 * statusline.suggestions (Color of the autocomplete suggestions menu)
