@@ -9,6 +9,7 @@ import (
 	"github.com/go-errors/errors"
 	"github.com/micro-editor/micro/v2/internal/action"
 	"github.com/micro-editor/micro/v2/internal/buffer"
+	"github.com/micro-editor/micro/v2/internal/clipboard"
 	"github.com/micro-editor/micro/v2/internal/config"
 	"github.com/micro-editor/micro/v2/internal/screen"
 	"github.com/micro-editor/micro/v2/internal/util"
@@ -330,7 +331,99 @@ func TestSearchAndReplace(t *testing.T) {
 }
 
 func TestMultiCursor(t *testing.T) {
-	// TODO
+	t.Run("adjacent rune replace", func(t *testing.T) {
+		file := createTestFile(t, "cc")
+		openFile(file)
+
+		buf := findBuffer(file)
+		if buf == nil {
+			t.Fatalf("Could not find buffer %s", file)
+		}
+
+		// Select first 'c' and spawn a second cursor selecting the adjacent 'c'
+		injectKey(tcell.KeyRight, 0, tcell.ModShift)
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+
+		assert.Equal(t, 2, buf.NumCursors())
+
+		// Replace both adjacent selections by typing 'x'
+		injectKey(tcell.KeyRune, 'x', tcell.ModNone)
+
+		assert.Equal(t, "xx", string(buf.Bytes()))
+		assert.Equal(t, 2, buf.NumCursors())
+		if buf.NumCursors() == 2 {
+			assert.Equal(t, buffer.Loc{X: 1, Y: 0}, buf.GetCursor(0).Loc)
+			assert.Equal(t, buffer.Loc{X: 2, Y: 0}, buf.GetCursor(1).Loc)
+		}
+
+		// Subsequent insert verifies both cursors remain distinct and functional
+		injectKey(tcell.KeyRune, 'y', tcell.ModNone)
+		assert.Equal(t, "xyxy", string(buf.Bytes()))
+		assert.Equal(t, 2, buf.NumCursors())
+
+		injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+	})
+
+	t.Run("adjacent paste replace", func(t *testing.T) {
+		prevMethod := clipboard.CurrentMethod
+		clipboard.CurrentMethod = clipboard.Internal
+		defer func() {
+			clipboard.CurrentMethod = prevMethod
+		}()
+
+		err := clipboard.Write("ab", clipboard.ClipboardReg)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		file := createTestFile(t, "cc")
+		openFile(file)
+
+		buf := findBuffer(file)
+		if buf == nil {
+			t.Fatalf("Could not find buffer %s", file)
+		}
+
+		injectKey(tcell.KeyRight, 0, tcell.ModShift)
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		assert.Equal(t, 2, buf.NumCursors())
+
+		injectKey(tcell.KeyCtrlV, rune(tcell.KeyCtrlV), tcell.ModCtrl)
+
+		assert.Equal(t, "abab", string(buf.Bytes()))
+		assert.Equal(t, 2, buf.NumCursors())
+		if buf.NumCursors() == 2 {
+			assert.Equal(t, buffer.Loc{X: 2, Y: 0}, buf.GetCursor(0).Loc)
+			assert.Equal(t, buffer.Loc{X: 4, Y: 0}, buf.GetCursor(1).Loc)
+		}
+
+		injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+	})
+
+	t.Run("adjacent newline replace", func(t *testing.T) {
+		file := createTestFile(t, "cc")
+		openFile(file)
+
+		buf := findBuffer(file)
+		if buf == nil {
+			t.Fatalf("Could not find buffer %s", file)
+		}
+
+		injectKey(tcell.KeyRight, 0, tcell.ModShift)
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		assert.Equal(t, 2, buf.NumCursors())
+
+		injectKey(tcell.KeyEnter, rune(tcell.KeyEnter), tcell.ModNone)
+
+		assert.Equal(t, "\n\n", string(buf.Bytes()))
+		assert.Equal(t, 2, buf.NumCursors())
+		if buf.NumCursors() == 2 {
+			assert.Equal(t, buffer.Loc{X: 0, Y: 1}, buf.GetCursor(0).Loc)
+			assert.Equal(t, buffer.Loc{X: 0, Y: 2}, buf.GetCursor(1).Loc)
+		}
+
+		injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+	})
 }
 
 func TestSettingsPersistence(t *testing.T) {
