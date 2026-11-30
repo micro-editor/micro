@@ -188,7 +188,7 @@ func (h *InfoPane) HistorySearchDown() {
 	h.SearchDownHistory(h.History[h.PromptType])
 }
 
-// Autocomplete begins autocompletion
+// CommandComplete begins autocompletion
 func (h *InfoPane) CommandComplete() {
 	b := h.Buf
 	if b.HasSuggestions {
