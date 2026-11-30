@@ -793,7 +793,7 @@ func (h *BufPane) ToggleCmd(args []string) {
 	}
 }
 
-// ToggleCmd toggles a toggleable option local to the buffer
+// ToggleLocalCmd toggles a toggleable option local to the buffer
 func (h *BufPane) ToggleLocalCmd(args []string) {
 	if len(args) < 1 {
 		InfoBar.Error("Not enough arguments: provide a toggleable option")
