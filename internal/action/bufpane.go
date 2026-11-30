@@ -627,17 +627,22 @@ func (h *BufPane) DoRuneInsert(r rune) {
 		if !h.PluginCB("preRune", string(r)) {
 			continue
 		}
-		if c.HasSelection() {
-			c.DeleteSelection()
+		if c.HasSelection() && !h.Buf.OverwriteMode {
+			c.ReplaceSelection(string(r))
 			c.ResetSelection()
-		}
-
-		if h.Buf.OverwriteMode {
-			next := c.Loc
-			next.X++
-			h.Buf.Replace(c.Loc, next, string(r))
 		} else {
-			h.Buf.Insert(c.Loc, string(r))
+			if c.HasSelection() {
+				c.DeleteSelection()
+				c.ResetSelection()
+			}
+
+			if h.Buf.OverwriteMode {
+				next := c.Loc
+				next.X++
+				h.Buf.Replace(c.Loc, next, string(r))
+			} else {
+				h.Buf.Insert(c.Loc, string(r))
+			}
 		}
 		if recordingMacro {
 			curmacro = append(curmacro, r)

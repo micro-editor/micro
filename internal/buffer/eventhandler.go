@@ -44,6 +44,12 @@ type Delta struct {
 // DoTextEvent runs a text event
 func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	oldl := eh.buf.LinesNum()
+	var oldEnd Loc
+	var replaceText []byte
+	if len(t.Deltas) == 1 {
+		oldEnd = t.Deltas[0].End
+		replaceText = t.Deltas[0].Text
+	}
 
 	if useUndo {
 		eh.Execute(t)
@@ -75,7 +81,13 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	}
 	end := t.Deltas[0].End
 
-	for _, c := range eh.cursors {
+	activeIdx := eh.active
+	if !useUndo {
+		activeIdx = t.C.Num
+	}
+
+	for i, c := range eh.cursors {
+		isActive := i == activeIdx
 		move := func(loc Loc) Loc {
 			if t.EventType == TextEventInsert {
 				if start.Y != loc.Y && loc.GreaterThan(start) {
@@ -87,6 +99,15 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 					} else {
 						loc.X += textX
 					}
+				}
+				return loc
+			} else if t.EventType == TextEventReplace {
+				if loc.Y != oldEnd.Y && loc.GreaterThan(oldEnd) {
+					loc.Y += end.Y - oldEnd.Y
+				} else if loc.Y == oldEnd.Y && loc.GreaterEqual(oldEnd) {
+					loc = Loc{end.X + (loc.X - oldEnd.X), end.Y}
+				} else if loc.GreaterThan(start) || (isActive && loc == start) {
+					loc = end
 				}
 				return loc
 			} else {
@@ -110,7 +131,7 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	}
 
 	if useUndo {
-		eh.updateTrailingWs(t)
+		eh.updateTrailingWs(t, oldEnd, replaceText)
 	}
 }
 
@@ -127,9 +148,18 @@ func ExecuteTextEvent(t *TextEvent, buf *SharedBuffer) {
 	} else if t.EventType == TextEventReplace {
 		for i, d := range t.Deltas {
 			t.Deltas[i].Text = buf.remove(d.Start, d.End)
+			oldl := buf.LinesNum()
 			buf.insert(d.Start, d.Text)
+			linecount := buf.LinesNum() - oldl
+			lastnl := bytes.LastIndex(d.Text, []byte{'\n'})
+			var endX int
+			if lastnl >= 0 {
+				endX = util.CharacterCount(d.Text[lastnl+1:])
+			} else {
+				endX = d.Start.X + util.CharacterCount(d.Text)
+			}
 			t.Deltas[i].Start = d.Start
-			t.Deltas[i].End = Loc{d.Start.X + util.CharacterCount(d.Text), d.Start.Y}
+			t.Deltas[i].End = clamp(Loc{endX, d.Start.Y + linecount}, buf.LineArray)
 		}
 		for i, j := 0, len(t.Deltas)-1; i < j; i, j = i+1, j-1 {
 			t.Deltas[i], t.Deltas[j] = t.Deltas[j], t.Deltas[i]
@@ -232,8 +262,26 @@ func (eh *EventHandler) MultipleReplace(deltas []Delta) {
 
 // Replace deletes from start to end and replaces it with the given string
 func (eh *EventHandler) Replace(start, end Loc, replace string) {
-	eh.Remove(start, end)
-	eh.Insert(start, replace)
+	start = clamp(start, eh.buf.LineArray)
+	end = clamp(end, eh.buf.LineArray)
+	if start.GreaterThan(end) {
+		start, end = end, start
+	}
+	if start == end {
+		eh.Insert(start, replace)
+		return
+	}
+	if len(replace) == 0 {
+		eh.Remove(start, end)
+		return
+	}
+	e := &TextEvent{
+		C:         *eh.cursors[eh.active],
+		EventType: TextEventReplace,
+		Deltas:    []Delta{{[]byte(replace), start, end}},
+		Time:      time.Now(),
+	}
+	eh.DoTextEvent(e, true)
 }
 
 // Execute a textevent and add it to the undo stack
@@ -346,7 +394,7 @@ func (eh *EventHandler) RedoOneEvent() {
 }
 
 // updateTrailingWs updates the cursor's trailing whitespace status after a text event
-func (eh *EventHandler) updateTrailingWs(t *TextEvent) {
+func (eh *EventHandler) updateTrailingWs(t *TextEvent, oldEnd Loc, insertedText []byte) {
 	if len(t.Deltas) != 1 {
 		return
 	}
@@ -358,20 +406,34 @@ func (eh *EventHandler) updateTrailingWs(t *TextEvent) {
 	isEol := func(loc Loc) bool {
 		return loc.X == util.CharacterCount(eh.buf.LineBytes(loc.Y))
 	}
-	if t.EventType == TextEventInsert && c.Loc == end && isEol(end) {
+	if (t.EventType == TextEventInsert || t.EventType == TextEventReplace) && c.Loc == end && isEol(end) {
+		addedText := text
+		if t.EventType == TextEventReplace {
+			addedText = insertedText
+		}
 		var addedTrailingWs bool
 		addedAfterWs := false
 		addedWsOnly := false
 		if start.Y == end.Y {
-			addedTrailingWs = util.HasTrailingWhitespace(text)
-			addedWsOnly = util.IsBytesWhitespace(text)
+			addedTrailingWs = util.HasTrailingWhitespace(addedText)
+			addedWsOnly = util.IsBytesWhitespace(addedText)
 			addedAfterWs = start.X > 0 && util.IsWhitespace(c.buf.RuneAt(Loc{start.X - 1, start.Y}))
 		} else {
-			lastnl := bytes.LastIndex(text, []byte{'\n'})
-			addedTrailingWs = util.HasTrailingWhitespace(text[lastnl+1:])
+			lastnl := bytes.LastIndex(addedText, []byte{'\n'})
+			addedTrailingWs = util.HasTrailingWhitespace(addedText[lastnl+1:])
 		}
 
-		if addedTrailingWs && !(addedAfterWs && addedWsOnly) {
+		revealedWs := false
+		if t.EventType == TextEventReplace && addedAfterWs && addedWsOnly {
+			if start.Y == oldEnd.Y {
+				revealedWs = !util.IsBytesWhitespace(text)
+			} else {
+				firstnl := bytes.Index(text, []byte{'\n'})
+				revealedWs = !util.IsBytesWhitespace(text[:firstnl])
+			}
+		}
+
+		if addedTrailingWs && (!(addedAfterWs && addedWsOnly) || revealedWs) {
 			c.NewTrailingWsY = c.Y
 		} else if !addedTrailingWs {
 			c.NewTrailingWsY = -1
@@ -391,11 +453,13 @@ func (eh *EventHandler) updateTrailingWs(t *TextEvent) {
 		} else if !removedAfterWs {
 			c.NewTrailingWsY = -1
 		}
-	} else if c.NewTrailingWsY != -1 && start.Y != end.Y && c.Loc.GreaterThan(start) &&
-		((t.EventType == TextEventInsert && c.Y == c.NewTrailingWsY+(end.Y-start.Y)) ||
-			(t.EventType == TextEventRemove && c.Y == c.NewTrailingWsY-(end.Y-start.Y))) {
-		// The cursor still has its new trailingws
-		// but its line number was shifted by insert or remove of lines above
-		c.NewTrailingWsY = c.Y
+	} else if c.NewTrailingWsY != -1 && c.Loc.GreaterThan(start) {
+		if t.EventType == TextEventInsert && start.Y != end.Y && c.Y == c.NewTrailingWsY+(end.Y-start.Y) {
+			c.NewTrailingWsY = c.Y
+		} else if t.EventType == TextEventRemove && start.Y != end.Y && c.Y == c.NewTrailingWsY-(end.Y-start.Y) {
+			c.NewTrailingWsY = c.Y
+		} else if t.EventType == TextEventReplace && oldEnd.Y != end.Y && c.Y == c.NewTrailingWsY+(end.Y-oldEnd.Y) {
+			c.NewTrailingWsY = c.Y
+		}
 	}
 }
