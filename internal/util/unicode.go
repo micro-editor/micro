@@ -81,7 +81,7 @@ func CharacterCount(b []byte) int {
 	return s
 }
 
-// CharacterCount returns the number of characters in a string
+// CharacterCountInString returns the number of characters in a string
 // Similar to utf8.RuneCountInString but for unicode characters
 func CharacterCountInString(str string) int {
 	s := 0
