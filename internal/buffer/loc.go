@@ -59,7 +59,7 @@ func (l Loc) Clamp(start, end Loc) Loc {
 
 // The following functions require a buffer to know where newlines are
 
-// Diff returns the distance between two locations
+// DiffLA returns the distance between two locations
 func DiffLA(a, b Loc, buf *LineArray) int {
 	if a.Y == b.Y {
 		if a.X > b.X {
