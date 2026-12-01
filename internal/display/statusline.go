@@ -105,6 +105,29 @@ func (s *StatusLine) FindOpt(opt string) any {
 
 var formatParser = regexp.MustCompile(`\$\(.+?\)`)
 
+// truncateStatusText shortens s to at most max display cells, replacing the
+// middle with an ellipsis (…) when truncation occurs. It operates on rune
+// boundaries so multi-byte characters are never split. A max of zero or less
+// returns s unchanged.
+func truncateStatusText(s string, max int) string {
+	if max <= 0 || util.StringWidth([]byte(s), util.CharacterCount([]byte(s)), 1) <= max {
+		return s
+	}
+	runes := []rune(s)
+	if max == 1 {
+		return "…"
+	}
+	// Reserve one cell for the ellipsis and keep the rest split between the
+	// head and tail of the string.
+	keep := max - 1
+	head := (keep + 1) / 2
+	tail := keep - head
+	if tail <= 0 {
+		return string(runes[:head]) + "…"
+	}
+	return string(runes[:head]) + "…" + string(runes[len(runes)-tail:])
+}
+
 // Display draws the statusline to the screen
 func (s *StatusLine) Display() {
 	// We'll draw the line at the lowest line in the window
@@ -150,6 +173,20 @@ func (s *StatusLine) Display() {
 
 	formatter := func(match []byte) []byte {
 		name := match[2 : len(match)-1]
+		// Support an optional max-width parameter for directives such as
+		// $(filename:max=N). Only the explicit ":max=" suffix is parsed so
+		// that other colon-bearing directives (e.g. opt:filetype) are
+		// left untouched.
+		var maxLen int
+		hasMax := false
+		if idx := bytes.Index(name, []byte(":max=")); idx >= 0 {
+			param := name[idx+len(":max="):]
+			name = name[:idx]
+			if n, err := strconv.Atoi(string(param)); err == nil && n > 0 {
+				maxLen = n
+				hasMax = true
+			}
+		}
 		if bytes.HasPrefix(name, []byte("opt")) {
 			option := name[4:]
 			return fmt.Append(nil, s.FindOpt(string(option)))
@@ -163,7 +200,11 @@ func (s *StatusLine) Display() {
 			return []byte("null")
 		} else {
 			if fn, ok := statusInfo[string(name)]; ok {
-				return []byte(fn(s.win.Buf))
+				result := fn(s.win.Buf)
+				if hasMax {
+					result = truncateStatusText(result, maxLen)
+				}
+				return []byte(result)
 			}
 			return []byte{}
 		}
