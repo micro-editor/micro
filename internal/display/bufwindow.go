@@ -567,7 +567,7 @@ func (w *BufWindow) displayBuffer() {
 				drawrune = ' '
 			}
 
-			if s, ok := config.Colorscheme["indent-char"]; ok {
+			if s, ok := config.Colorscheme["indent-char"]; ok && drawrune != ' ' {
 				fg, _, _ := s.Decompose()
 				style = style.Foreground(fg)
 			}
