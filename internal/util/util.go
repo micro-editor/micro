@@ -560,6 +560,13 @@ func HasTrailingWhitespace(b []byte) bool {
 	return IsWhitespace(r)
 }
 
+// TextExtent returns the number of characters in the last line of text, i.e.
+// after its last line break, and the number of line breaks in text
+func TextExtent(text []byte) (lastLineChars, newlines int) {
+	lastLine := text[bytes.LastIndexByte(text, '\n')+1:]
+	return CharacterCount(lastLine), bytes.Count(text, []byte{'\n'})
+}
+
 // IntOpt turns a float64 setting to an int
 func IntOpt(opt any) int {
 	return int(opt.(float64))

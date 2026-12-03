@@ -374,6 +374,9 @@ The packages and their contents are listed below (in Go type signatures):
                   (http.Response, error)`: makes a http request.
     - `CharacterCountInString(str string) int`: returns the number of
        characters in a string
+    - `TextExtent(text []byte) (int, int)`: returns the number of characters
+       after the last line break of a text and the number of line breaks in it.
+       Useful to find where the text of a text event ends.
     - `RuneStr(r rune) string`: converts a rune to a string.
 
     Relevant links:
