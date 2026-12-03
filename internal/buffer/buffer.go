@@ -123,13 +123,13 @@ type SharedBuffer struct {
 	origHash [md5.Size]byte
 }
 
-func (b *SharedBuffer) insert(pos Loc, value []byte) {
+func (b *SharedBuffer) insert(pos Loc, value []byte) Loc {
 	b.HasSuggestions = false
-	b.LineArray.insert(pos, value)
+	end := b.LineArray.insert(pos, value)
 	b.setModified()
 
-	inslines := bytes.Count(value, []byte{'\n'})
-	b.MarkModified(pos.Y, pos.Y+inslines)
+	b.MarkModified(pos.Y, end.Y)
+	return end
 }
 
 func (b *SharedBuffer) remove(start, end Loc) []byte {
