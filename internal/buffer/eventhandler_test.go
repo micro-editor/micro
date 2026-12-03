@@ -488,6 +488,73 @@ func TestRemoveMultiLineMovesCursorsInsideAndAfterRange(t *testing.T) {
 	}
 }
 
+// Cursor relocation through replace events
+
+// MultipleReplace does not relocate cursors, so the cursors are placed after
+// it. The first cursor is restored by undo, the others are relocated
+
+func TestUndoReplaceMovesCursorBehindReplacement(t *testing.T) {
+	buf := NewBufferFromString("hello world!", "", BTDefault)
+	buf.MultipleReplace([]Delta{{[]byte("x"), Loc{6, 0}, Loc{11, 0}}})
+	cursor := NewCursor(buf, Loc{8, 0})
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{0, 0}), cursor})
+
+	buf.UndoOneEvent()
+
+	expected := Loc{12, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestUndoReplaceKeepsCursorAtStart(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	buf.MultipleReplace([]Delta{{[]byte("x"), Loc{6, 0}, Loc{11, 0}}})
+	cursor := NewCursor(buf, Loc{6, 0})
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{0, 0}), cursor})
+
+	buf.UndoOneEvent()
+
+	expected := Loc{6, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestUndoReplaceMovesCursorInsideReplacementToEnd(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	buf.MultipleReplace([]Delta{{[]byte("æðþ"), Loc{6, 0}, Loc{11, 0}}})
+	cursor := NewCursor(buf, Loc{7, 0})
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{0, 0}), cursor})
+
+	buf.UndoOneEvent()
+
+	expected := Loc{11, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestUndoMultiLineReplaceMovesCursorsAfterReplacement(t *testing.T) {
+	buf := NewBufferFromString("ab\ncd\nef", "", BTDefault)
+	buf.MultipleReplace([]Delta{{[]byte("X"), Loc{1, 0}, Loc{1, 1}}})
+	sameLine := NewCursor(buf, Loc{3, 0})
+	below := NewCursor(buf, Loc{1, 1})
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{0, 0}), sameLine, below})
+
+	buf.UndoOneEvent()
+
+	expectedSameLine := Loc{2, 1}
+	if sameLine.Loc != expectedSameLine {
+		t.Errorf("Expected cursor at %v, got %v", expectedSameLine, sameLine.Loc)
+	}
+
+	expectedBelow := Loc{1, 2}
+	if below.Loc != expectedBelow {
+		t.Errorf("Expected cursor below at %v, got %v", expectedBelow, below.Loc)
+	}
+}
+
 // Selections
 
 func TestInsertAtSelectionStartShiftsSelection(t *testing.T) {

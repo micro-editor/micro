@@ -55,30 +55,41 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 		return
 	}
 
+	// the event replaced the text from start to oldEnd with the text from start
+	// to newEnd
 	start := t.Deltas[0].Start
-	end := t.Deltas[0].End
+	var oldEnd, newEnd Loc
+	switch t.EventType {
+	case TextEventInsert:
+		oldEnd, newEnd = start, t.Deltas[0].End
+	case TextEventRemove:
+		oldEnd, newEnd = t.Deltas[0].End, start
+	case TextEventReplace:
+		// the delta holds the removed text and the end of the new text
+		x, y := util.TextExtent(t.Deltas[0].Text)
+		if y == 0 {
+			x += start.X
+		}
+		oldEnd, newEnd = Loc{x, start.Y + y}, t.Deltas[0].End
+	}
+
+	// move returns where loc is after the event
+	move := func(loc Loc) Loc {
+		// a location at the start of removed text stays there
+		if loc.LessThan(start) || loc == start && start != oldEnd {
+			return loc
+		}
+		if loc.LessThan(oldEnd) {
+			return newEnd
+		}
+		if loc.Y == oldEnd.Y {
+			loc.X += newEnd.X - oldEnd.X
+		}
+		loc.Y += newEnd.Y - oldEnd.Y
+		return loc
+	}
 
 	for _, c := range eh.cursors {
-		move := func(loc Loc) Loc {
-			if t.EventType == TextEventInsert {
-				if start.Y != loc.Y && loc.GreaterThan(start) {
-					loc.Y += end.Y - start.Y
-				} else if loc.Y == start.Y && loc.GreaterEqual(start) {
-					loc.Y += end.Y - start.Y
-					loc.X += end.X - start.X
-				}
-				return loc
-			} else {
-				if loc.Y != end.Y && loc.GreaterThan(end) {
-					loc.Y -= end.Y - start.Y
-				} else if loc.Y == end.Y && loc.GreaterEqual(end) {
-					loc = loc.MoveLA(-DiffLA(start, end, eh.buf.LineArray), eh.buf.LineArray)
-				} else if loc.GreaterThan(start) {
-					loc = start
-				}
-				return loc
-			}
-		}
 		c.Loc = move(c.Loc)
 		c.CurSelection[0] = move(c.CurSelection[0])
 		c.CurSelection[1] = move(c.CurSelection[1])
