@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/micro-editor/micro/v2/internal/config"
+	ulua "github.com/micro-editor/micro/v2/internal/lua"
 	"github.com/micro-editor/micro/v2/pkg/highlight"
 )
 
@@ -861,6 +863,110 @@ func TestInsertNewlineClearsLineMatches(t *testing.T) {
 
 	if la.Match(0) != nil || la.Match(1) != nil {
 		t.Errorf("Expected no matches, got %v and %v", la.Match(0), la.Match(1))
+	}
+}
+
+// Events vetoed by a plugin
+
+// loadVetoPlugin registers a plugin which vetoes every text event, and returns
+// a function which unloads it again
+func loadVetoPlugin(t *testing.T) func() {
+	err := ulua.L.DoString(`veto = {}
+		function veto.onBeforeTextEvent(buf, event)
+			return false
+		end`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plugins := config.Plugins
+	unload := func() { config.Plugins = plugins }
+	config.Plugins = append(plugins, &config.Plugin{Name: "veto", Loaded: true})
+	t.Cleanup(unload)
+	return unload
+}
+
+func TestVetoedInsertKeepsTextAndCursor(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	cursor := NewCursor(buf, Loc{5, 0})
+	buf.SetCursors([]*Cursor{cursor})
+	loadVetoPlugin(t)
+
+	buf.Insert(Loc{5, 0}, "XYZ")
+
+	expectedText := "hello world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+
+	expected := Loc{5, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestVetoedRemoveKeepsTextAndSelection(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	cursor := makeCursorWithSelection(buf, 11, 0, 6, 0, 11, 0)
+	buf.SetCursors([]*Cursor{cursor})
+	loadVetoPlugin(t)
+
+	buf.Remove(Loc{0, 0}, Loc{6, 0})
+
+	expectedText := "hello world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+
+	expected := [2]Loc{{6, 0}, {11, 0}}
+	if cursor.CurSelection != expected {
+		t.Errorf("Expected selection %v, got %v", expected, cursor.CurSelection)
+	}
+}
+
+func TestVetoedMultipleReplaceKeepsText(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	loadVetoPlugin(t)
+
+	buf.MultipleReplace([]Delta{{[]byte("Earth"), Loc{6, 0}, Loc{11, 0}}})
+
+	expectedText := "hello world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+	if buf.UndoStack.Len() != 0 {
+		t.Errorf("Expected empty undo stack, got %d events", buf.UndoStack.Len())
+	}
+}
+
+func TestUndoAfterVetoedInsertUndoesPreviousEdit(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	buf.Insert(Loc{0, 0}, "> ")
+	unload := loadVetoPlugin(t)
+	buf.Insert(Loc{5, 0}, "XYZ")
+	unload()
+
+	buf.UndoOneEvent()
+
+	expectedText := "hello world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+}
+
+func TestVetoedEventKeepsRedoStack(t *testing.T) {
+	buf := NewBufferFromString("abc", "", BTDefault)
+	buf.Insert(Loc{0, 0}, "x")
+	buf.UndoOneEvent()
+	unload := loadVetoPlugin(t)
+	buf.Insert(Loc{0, 0}, "y")
+	unload()
+
+	buf.RedoOneEvent()
+
+	expectedText := "xabc"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
 	}
 }
 

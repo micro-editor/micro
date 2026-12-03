@@ -44,7 +44,9 @@ type Delta struct {
 // DoTextEvent runs a text event
 func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	if useUndo {
-		eh.Execute(t)
+		if !eh.Execute(t) {
+			return
+		}
 	} else {
 		ExecuteTextEvent(t, eh.buf)
 	}
@@ -212,23 +214,24 @@ func (eh *EventHandler) Replace(start, end Loc, replace string) {
 	eh.Insert(start, replace)
 }
 
-// Execute a textevent and add it to the undo stack
-func (eh *EventHandler) Execute(t *TextEvent) {
-	if eh.RedoStack.Len() > 0 {
-		eh.RedoStack = new(TEStack)
-	}
-	eh.UndoStack.Push(t)
-
+// Execute a textevent and add it to the undo stack. Returns false if a plugin
+// vetoed the event, in which case the buffer and both stacks are unchanged
+func (eh *EventHandler) Execute(t *TextEvent) bool {
 	b, err := config.RunPluginFnBool(nil, "onBeforeTextEvent", luar.New(ulua.L, eh.buf), luar.New(ulua.L, t))
 	if err != nil {
 		screen.TermMessage(err)
 	}
 
 	if !b {
-		return
+		return false
 	}
 
+	if eh.RedoStack.Len() > 0 {
+		eh.RedoStack = new(TEStack)
+	}
 	ExecuteTextEvent(t, eh.buf)
+	eh.UndoStack.Push(t)
+	return true
 }
 
 // Undo the first event in the undo stack. Returns false if the stack is empty.

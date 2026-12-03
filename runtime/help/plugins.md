@@ -94,6 +94,13 @@ that micro defines:
 
 * `preRune(bufpane, rune)`: runs before the composed rune will be inserted
 
+* `onBeforeTextEvent(buf, event)`: runs before the text of a buffer is
+   modified. The input contains the shared buffer object (the part of a buffer
+   which is shared between all of its views) and the text event. Returns a
+   boolean: if any plugin returns `false`, the event is discarded and neither
+   the buffer nor its undo and redo history change. It does not run for undo
+   and redo.
+
 * `onAnyEvent()`: runs when literally anything happens. It is useful for
    detecting various changes of micro's state that cannot be detected
    using other callbacks.
