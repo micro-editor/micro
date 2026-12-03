@@ -8,6 +8,7 @@ import (
 	"github.com/micro-editor/micro/v2/internal/config"
 	ulua "github.com/micro-editor/micro/v2/internal/lua"
 	"github.com/micro-editor/micro/v2/pkg/highlight"
+	luar "layeh.com/gopher-luar"
 )
 
 // Insert
@@ -1136,22 +1137,27 @@ func TestInsertNewlineClearsLineMatches(t *testing.T) {
 
 // Events vetoed by a plugin
 
-// loadVetoPlugin registers a plugin which vetoes every text event, and returns
-// a function which unloads it again
-func loadVetoPlugin(t *testing.T) func() {
-	err := ulua.L.DoString(`veto = {}
-		function veto.onBeforeTextEvent(buf, event)
-			return false
-		end`)
-	if err != nil {
+// loadPlugin registers a plugin defined by the Lua code in src, which has to
+// create a table with the name of the plugin. It returns a function which
+// unloads the plugin again
+func loadPlugin(t *testing.T, name, src string) func() {
+	if err := ulua.L.DoString(src); err != nil {
 		t.Fatal(err)
 	}
 
 	plugins := config.Plugins
 	unload := func() { config.Plugins = plugins }
-	config.Plugins = append(plugins, &config.Plugin{Name: "veto", Loaded: true})
+	config.Plugins = append(plugins, &config.Plugin{Name: name, Loaded: true})
 	t.Cleanup(unload)
 	return unload
+}
+
+// loadVetoPlugin loads a plugin which vetoes every text event
+func loadVetoPlugin(t *testing.T) func() {
+	return loadPlugin(t, "veto", `veto = {}
+		function veto.onBeforeTextEvent(buf, event)
+			return false
+		end`)
 }
 
 func TestVetoedInsertKeepsTextAndCursor(t *testing.T) {
@@ -1235,6 +1241,109 @@ func TestVetoedEventKeepsRedoStack(t *testing.T) {
 	expectedText := "xabc"
 	if string(buf.Bytes()) != expectedText {
 		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+}
+
+// Notifying plugins after events
+
+// loadRecordPlugin loads a plugin which records every applied text event as
+// "type deltas textlength endX,endY;", the last two of the first delta. It
+// returns a function which returns the record
+func loadRecordPlugin(t *testing.T) func() string {
+	loadPlugin(t, "record", `record = {log = ""}
+		function record.onAfterTextEvent(buf, event)
+			local d = event.Deltas[1]
+			record.log = record.log .. string.format("%d %d %d %d,%d;",
+				event.EventType, #event.Deltas, #d.Text, d.End.X, d.End.Y)
+		end`)
+
+	return func() string {
+		record := ulua.L.GetGlobal("record")
+		return ulua.L.GetField(record, "log").String()
+	}
+}
+
+func TestOnAfterTextEventRunsForInsert(t *testing.T) {
+	buf := NewBufferFromString("hello", "", BTDefault)
+	record := loadRecordPlugin(t)
+
+	buf.Insert(Loc{5, 0}, "\nworld")
+
+	expected := "1 1 6 5,1;"
+	if record() != expected {
+		t.Errorf("Expected %q, got %q", expected, record())
+	}
+}
+
+func TestOnAfterTextEventSeesRemovedTextOfReplace(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	record := loadRecordPlugin(t)
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "you")
+
+	expected := "0 1 5 9,0;"
+	if record() != expected {
+		t.Errorf("Expected %q, got %q", expected, record())
+	}
+}
+
+func TestOnAfterTextEventRunsForUndoAndRedo(t *testing.T) {
+	buf := NewBufferFromString("", "", BTDefault)
+	buf.Insert(Loc{0, 0}, "ab")
+	record := loadRecordPlugin(t)
+
+	buf.UndoOneEvent()
+	buf.RedoOneEvent()
+
+	expected := "-1 1 2 2,0;1 1 2 2,0;"
+	if record() != expected {
+		t.Errorf("Expected %q, got %q", expected, record())
+	}
+}
+
+func TestOnAfterTextEventRunsOnceForMultipleReplace(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	record := loadRecordPlugin(t)
+
+	buf.MultipleReplace([]Delta{
+		{[]byte("Earth"), Loc{6, 0}, Loc{11, 0}},
+		{[]byte("Hi"), Loc{0, 0}, Loc{5, 0}},
+	})
+
+	expected := "0 2 5 2,0;"
+	if record() != expected {
+		t.Errorf("Expected %q, got %q", expected, record())
+	}
+}
+
+func TestOnAfterTextEventSeesRelocatedCursor(t *testing.T) {
+	buf := NewBufferFromString("hello", "", BTDefault)
+	cursor := NewCursor(buf, Loc{5, 0})
+	buf.SetCursors([]*Cursor{cursor})
+	ulua.L.SetGlobal("testCursor", luar.New(ulua.L, cursor))
+	loadPlugin(t, "follow", `follow = {}
+		function follow.onAfterTextEvent(buf, event)
+			follow.x = testCursor.X
+		end`)
+
+	buf.Insert(Loc{0, 0}, "> ")
+
+	x := ulua.L.GetField(ulua.L.GetGlobal("follow"), "x").String()
+	if x != "7" {
+		t.Errorf("Expected cursor column 7 in the callback, got %s", x)
+	}
+}
+
+func TestOnAfterTextEventSkippedForVetoedEvent(t *testing.T) {
+	buf := NewBufferFromString("hello", "", BTDefault)
+	record := loadRecordPlugin(t)
+	loadVetoPlugin(t)
+
+	buf.Insert(Loc{0, 0}, "x")
+	buf.MultipleReplace([]Delta{{[]byte("x"), Loc{0, 0}, Loc{1, 0}}})
+
+	if record() != "" {
+		t.Errorf("Expected no calls, got %q", record())
 	}
 }
 

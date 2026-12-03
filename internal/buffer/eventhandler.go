@@ -50,6 +50,8 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	} else {
 		ExecuteTextEvent(t, eh.buf)
 	}
+	// deferred, so that plugins see the relocated cursors
+	defer eh.runAfterTextEvent(t)
 
 	if len(t.Deltas) != 1 {
 		return
@@ -103,6 +105,14 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 
 	if useUndo {
 		eh.updateTrailingWs(t)
+	}
+}
+
+// runAfterTextEvent notifies the plugins that a text event has been applied
+func (eh *EventHandler) runAfterTextEvent(t *TextEvent) {
+	err := config.RunPluginFn("onAfterTextEvent", luar.New(ulua.L, eh.buf), luar.New(ulua.L, t))
+	if err != nil {
+		screen.TermMessage(err)
 	}
 }
 
@@ -218,7 +228,9 @@ func (eh *EventHandler) MultipleReplace(deltas []Delta) {
 		Deltas:    deltas,
 		Time:      time.Now(),
 	}
-	eh.Execute(e)
+	if eh.Execute(e) {
+		eh.runAfterTextEvent(e)
+	}
 }
 
 // Replace deletes from start to end and replaces it with the given string
