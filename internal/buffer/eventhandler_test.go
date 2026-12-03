@@ -555,6 +555,207 @@ func TestUndoMultiLineReplaceMovesCursorsAfterReplacement(t *testing.T) {
 	}
 }
 
+// Replace as a single event
+
+func TestReplaceCreatesSingleEvent(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "Earth")
+
+	if buf.UndoStack.Len() != 1 || buf.UndoStack.Peek().EventType != TextEventReplace {
+		t.Errorf("Expected a single replace event, got %d events", buf.UndoStack.Len())
+	}
+}
+
+func TestReplaceWithEmptyTextCreatesRemoveEvent(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+
+	buf.Replace(Loc{5, 0}, Loc{11, 0}, "")
+
+	eventType := buf.UndoStack.Peek().EventType
+	if eventType != TextEventRemove {
+		t.Errorf("Expected a remove event, got type %d", eventType)
+	}
+}
+
+func TestReplaceEmptyRangeCreatesInsertEvent(t *testing.T) {
+	buf := NewBufferFromString("hello", "", BTDefault)
+
+	buf.Replace(Loc{5, 0}, Loc{5, 0}, " world")
+
+	eventType := buf.UndoStack.Peek().EventType
+	if eventType != TextEventInsert {
+		t.Errorf("Expected an insert event, got type %d", eventType)
+	}
+}
+
+func TestReplaceNothingWithNothingCreatesNoEvent(t *testing.T) {
+	buf := NewBufferFromString("", "", BTDefault)
+
+	buf.Replace(buf.Start(), buf.End(), "")
+
+	if buf.UndoStack.Len() != 0 {
+		t.Errorf("Expected no event, got %d", buf.UndoStack.Len())
+	}
+}
+
+func TestReplaceReversedRange(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+
+	buf.Replace(Loc{5, 0}, Loc{0, 0}, "bye")
+
+	expectedText := "bye world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+}
+
+func TestReplacePastEndOfLine(t *testing.T) {
+	// as typing at the end of a line does in overwrite mode
+	buf := NewBufferFromString("ab\ncd", "", BTDefault)
+	cursor := NewCursor(buf, Loc{2, 0})
+	buf.SetCursors([]*Cursor{cursor})
+
+	buf.Replace(Loc{2, 0}, Loc{3, 0}, "x")
+
+	expectedText := "abx\ncd"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+
+	expected := Loc{3, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestReadonlyBufferIgnoresReplace(t *testing.T) {
+	buf := NewBufferFromString("abc", "", BTHelp)
+
+	buf.Replace(Loc{0, 0}, Loc{2, 0}, "x")
+
+	expectedText := "abc"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q, got %q", expectedText, buf.Bytes())
+	}
+}
+
+func TestReplaceMovesActiveCursorAtStartBehindText(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	cursor := NewCursor(buf, Loc{6, 0})
+	buf.SetCursors([]*Cursor{cursor})
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "Earth")
+
+	expected := Loc{11, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestReplaceKeepsOtherCursorAtStart(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	other := NewCursor(buf, Loc{6, 0})
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{11, 0}), other})
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "Earth")
+
+	expected := Loc{6, 0}
+	if other.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, other.Loc)
+	}
+}
+
+// https://github.com/micro-editor/micro/issues/4304
+func TestReplaceAdjacentSelectionsKeepsBothCursors(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	first := makeCursorWithSelection(buf, 6, 0, 5, 0, 6, 0)
+	second := makeCursorWithSelection(buf, 7, 0, 6, 0, 7, 0)
+	buf.SetCursors([]*Cursor{first})
+	buf.AddCursor(second)
+
+	// replace each selection, as typing over them does
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		buf.Replace(c.CurSelection[0], c.CurSelection[1], "ab")
+	}
+	buf.MergeCursors()
+
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors, got %d", buf.NumCursors())
+	}
+
+	expectedFirst := Loc{7, 0}
+	if first.Loc != expectedFirst {
+		t.Errorf("Expected first cursor at %v, got %v", expectedFirst, first.Loc)
+	}
+
+	expectedSecond := Loc{9, 0}
+	if second.Loc != expectedSecond {
+		t.Errorf("Expected second cursor at %v, got %v", expectedSecond, second.Loc)
+	}
+}
+
+func TestUndoRedoReplaceInOneStep(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "big\nEarth")
+
+	buf.UndoOneEvent()
+	expectedText := "hello world"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q after undo, got %q", expectedText, buf.Bytes())
+	}
+
+	buf.RedoOneEvent()
+	expectedText = "hello big\nEarth"
+	if string(buf.Bytes()) != expectedText {
+		t.Errorf("Expected text %q after redo, got %q", expectedText, buf.Bytes())
+	}
+}
+
+func TestRedoReplaceMovesCursorWhichMadeIt(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	cursor := makeCursorWithSelection(buf, 6, 0, 6, 0, 11, 0)
+	buf.SetCursors([]*Cursor{NewCursor(buf, Loc{0, 0})})
+	buf.AddCursor(cursor)
+	buf.SetCurCursor(1)
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "Earth")
+	buf.UndoOneEvent()
+	buf.SetCurCursor(0)
+
+	buf.RedoOneEvent()
+
+	expected := Loc{11, 0}
+	if cursor.Loc != expected {
+		t.Errorf("Expected cursor at %v, got %v", expected, cursor.Loc)
+	}
+}
+
+func TestUpdateTrailingWsReplaceMultiByteAtEOL(t *testing.T) {
+	buf := NewBufferFromString("hællo wörld", "", BTDefault)
+	cursor := NewCursor(buf, Loc{11, 0})
+	buf.SetCursors([]*Cursor{cursor})
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "test  ")
+
+	if cursor.NewTrailingWsY != 0 {
+		t.Errorf("Expected NewTrailingWsY 0, got %d", cursor.NewTrailingWsY)
+	}
+}
+
+func TestUpdateTrailingWsLineShiftReplace(t *testing.T) {
+	buf := NewBufferFromString("line1\nline2  ", "", BTDefault)
+	cursor := NewCursor(buf, Loc{7, 1})
+	cursor.NewTrailingWsY = 1
+	buf.SetCursors([]*Cursor{cursor})
+
+	buf.Replace(Loc{0, 0}, Loc{5, 0}, "new\nline")
+
+	if cursor.NewTrailingWsY != 2 {
+		t.Errorf("Expected NewTrailingWsY 2, got %d", cursor.NewTrailingWsY)
+	}
+}
+
 // Selections
 
 func TestInsertAtSelectionStartShiftsSelection(t *testing.T) {
