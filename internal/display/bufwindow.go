@@ -251,12 +251,32 @@ func (w *BufWindow) Relocate() bool {
 			rw = 1 // tab or newline
 		}
 
-		if cx < w.StartCol {
-			w.StartCol = cx
-			ret = true
+		// range of StartCol values which keep the cursor in view; a rune
+		// wider than the window is shown at the left edge
+		minCol := util.Min(cx+rw-w.bufWidth, cx)
+		maxCol := cx
+
+		// the columns of a multi-line selection don't tell its width,
+		// so only single-line selections are taken into account
+		sel := activeC.CurSelection
+		if activeC.HasSelection() && sel[0].Y == sel[1].Y {
+			x1 := w.VLocFromLoc(sel[0]).VisualX
+			x2 := w.VLocFromLoc(sel[1]).VisualX
+
+			// narrow the range to also keep the whole selection in view,
+			// if that is possible
+			selMin := util.Max(minCol, util.Max(x1, x2)-w.bufWidth)
+			selMax := util.Min(maxCol, util.Min(x1, x2))
+			if selMin <= selMax {
+				minCol, maxCol = selMin, selMax
+			}
 		}
-		if cx+rw > w.StartCol+w.bufWidth {
-			w.StartCol = cx - w.bufWidth + rw
+
+		if w.StartCol < minCol {
+			w.StartCol = minCol
+			ret = true
+		} else if w.StartCol > maxCol {
+			w.StartCol = maxCol
 			ret = true
 		}
 	}
