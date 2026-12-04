@@ -200,8 +200,9 @@ func (la *LineArray) newlineBelow(y int) {
 	}
 }
 
-// Inserts a byte array at a given location
-func (la *LineArray) insert(pos Loc, value []byte) {
+// Inserts a byte array at a given location and returns the location where
+// the inserted text ends
+func (la *LineArray) insert(pos Loc, value []byte) Loc {
 	la.lock.Lock()
 	defer la.lock.Unlock()
 
@@ -221,6 +222,9 @@ func (la *LineArray) insert(pos Loc, value []byte) {
 		la.insertByte(Loc{x, y}, value[i])
 		x++
 	}
+
+	// x is a byte index, but a Loc counts characters
+	return Loc{util.CharacterCount(la.lines[y].data[:x]), y}
 }
 
 // InsertByte inserts a byte at a given location
