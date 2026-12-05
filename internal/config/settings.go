@@ -391,18 +391,16 @@ func WriteSettings(filename string) error {
 	return err
 }
 
-// OverwriteSettings writes the current settings to settings.json and
-// resets any user configuration of local settings present in settings.json
+// OverwriteSettings writes the settings to settings.json and removes
+// any options that are no longer present in the global settings (e.g.
+// unused options removed by `micro -clean`)
 func OverwriteSettings(filename string) error {
-	settings := make(map[string]any)
-
 	var err error
 	if _, e := os.Stat(ConfigDir); e == nil {
-		defaults := DefaultAllSettings()
-		for k, v := range GlobalSettings {
-			if def, ok := defaults[k]; !ok || !reflect.DeepEqual(v, def) {
-				if _, wr := ModifiedSettings[k]; wr {
-					settings[k] = v
+		for k, v := range parsedSettings {
+			if !strings.HasPrefix(reflect.TypeOf(v).String(), "map") {
+				if _, ok := GlobalSettings[k]; !ok {
+					delete(parsedSettings, k)
 				}
 			}
 		}
