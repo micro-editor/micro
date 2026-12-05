@@ -59,7 +59,7 @@ func HelpComplete(b *buffer.Buffer) ([]string, []string) {
 }
 
 // colorschemeComplete tab-completes names of colorschemes.
-// This is just a heper value for OptionValueComplete
+// This is just a helper value for OptionValueComplete
 func colorschemeComplete(input string) (string, []string) {
 	var suggestions []string
 	files := config.ListRuntimeFiles(config.RTColorscheme)
