@@ -34,7 +34,7 @@ func createBindingsIfNotExist(fname string) {
 	}
 }
 
-// InitBindings intializes the bindings map by reading from bindings.json
+// InitBindings initializes the bindings map by reading from bindings.json
 func InitBindings() {
 	var parsed map[string]any
 
