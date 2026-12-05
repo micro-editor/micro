@@ -92,3 +92,28 @@ func TestRegionRulesApplyWithNestedRegion(t *testing.T) {
 		t.Errorf("%q: todo inside the comment was not highlighted", line)
 	}
 }
+
+func TestRegionSkipPreservesMultibyteOffsets(t *testing.T) {
+	const syntax = `filetype: test
+rules:
+    - statement: '\bafter\b'
+    - constant.string:
+        start: '"'
+        end: '"'
+        skip: '\\.'
+        rules: []
+`
+
+	for _, line := range []string{`"\a" after`, `"\"" after`, `"\π" after`, `"\界" after`} {
+		h := testHighlighter(t, syntax)
+		matches := h.HighlightString(line)
+		closingQuote := CharacterCountInString(line[:strings.LastIndex(line, `"`)])
+		if got, ok := matches[0][closingQuote+1]; !ok || got != 0 {
+			t.Errorf("%q: expected a transition to the default group after the closing quote, got %v", line, matches[0])
+		}
+		keyword := CharacterCountInString(line[:strings.Index(line, "after")])
+		if got := matches[0][keyword]; got != Groups["statement"] {
+			t.Errorf("%q: group at after = %v, want statement", line, got)
+		}
+	}
+}
