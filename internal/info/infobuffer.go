@@ -21,6 +21,8 @@ type InfoBuf struct {
 	Msg    string
 	YNResp bool
 
+	ynPromptFormatter func(int) string
+
 	// This map stores the history for all the different kinds of uses Prompt has
 	// It's a map of history type -> history array
 	History    map[string][]string
@@ -121,6 +123,11 @@ func (i *InfoBuf) Prompt(prompt string, msg string, ptype string, eventcb func(s
 // YNPrompt creates a yes or no prompt, and the callback returns the yes/no result and whether
 // the prompt was canceled
 func (i *InfoBuf) YNPrompt(prompt string, donecb func(bool, bool)) {
+	i.YNPromptWithFormatter(prompt, nil, donecb)
+}
+
+// YNPromptWithFormatter lets the prompt adapt to the available display width.
+func (i *InfoBuf) YNPromptWithFormatter(prompt string, format func(int) string, donecb func(bool, bool)) {
 	if i.HasPrompt {
 		i.DonePrompt(true)
 	}
@@ -131,6 +138,15 @@ func (i *InfoBuf) YNPrompt(prompt string, donecb func(bool, bool)) {
 	i.HasMessage, i.HasError = false, false
 	i.HasGutter = false
 	i.YNCallback = donecb
+	i.ynPromptFormatter = format
+}
+
+// DisplayMessage returns the message for the current number of terminal columns.
+func (i *InfoBuf) DisplayMessage(width int) string {
+	if i.HasPrompt && i.HasYN && i.ynPromptFormatter != nil {
+		return i.ynPromptFormatter(width)
+	}
+	return i.Msg
 }
 
 // DonePrompt finishes the current prompt and indicates whether or not it was canceled
