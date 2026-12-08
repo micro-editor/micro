@@ -392,7 +392,7 @@ func (n *Node) hVSplit(i int, right bool) uint64 {
 		newid := NewID()
 		vn := NewNode(STVert, 0, n.Y, width, n.H, n, newid)
 
-		// Inser the node into the correct slot
+		// Insert the node into the correct slot
 		n.children = append(n.children, nil)
 		inspos := i
 		if right {

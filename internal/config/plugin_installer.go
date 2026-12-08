@@ -49,7 +49,7 @@ type PluginPackage struct {
 // PluginPackages is a list of PluginPackage instances.
 type PluginPackages []*PluginPackage
 
-// PluginVersion descripes a version of a PluginPackage. Containing a version, download url and also dependencies.
+// PluginVersion describes a version of a PluginPackage. Containing a version, download url and also dependencies.
 type PluginVersion struct {
 	pack    *PluginPackage
 	Version semver.Version
@@ -64,7 +64,7 @@ func (pv *PluginVersion) Pack() *PluginPackage {
 // PluginVersions is a slice of PluginVersion
 type PluginVersions []*PluginVersion
 
-// PluginDependency descripes a dependency to another plugin or micro itself.
+// PluginDependency describes a dependency to another plugin or micro itself.
 type PluginDependency struct {
 	Name  string
 	Range semver.Range

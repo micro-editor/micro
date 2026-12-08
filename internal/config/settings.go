@@ -364,7 +364,7 @@ func WriteSettings(filename string) error {
 	if _, e := os.Stat(ConfigDir); e == nil {
 		defaults := DefaultAllSettings()
 
-		// remove any options froms parsedSettings that have since been marked as default
+		// remove any options from parsedSettings that have since been marked as default
 		for k, v := range parsedSettings {
 			if !strings.HasPrefix(reflect.TypeOf(v).String(), "map") {
 				cur, okcur := GlobalSettings[k]
