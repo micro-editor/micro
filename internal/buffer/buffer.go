@@ -579,6 +579,15 @@ func (b *Buffer) Remove(start, end Loc) {
 	}
 }
 
+// Replace deletes from start to end and replaces it with the given string
+func (b *Buffer) Replace(start, end Loc, replace string) {
+	if !b.Type.Readonly {
+		b.EventHandler.cursors = b.cursors
+		b.EventHandler.active = b.curCursor
+		b.EventHandler.Replace(start, end, replace)
+	}
+}
+
 // FileType returns the buffer's filetype
 func (b *Buffer) FileType() string {
 	return b.Settings["filetype"].(string)
@@ -1051,6 +1060,9 @@ func (b *Buffer) AddCursor(c *Cursor) {
 // SetCurCursor sets the current cursor
 func (b *Buffer) SetCurCursor(n int) {
 	b.curCursor = n
+	if b.EventHandler != nil {
+		b.EventHandler.active = b.curCursor
+	}
 }
 
 // GetActiveCursor returns the main cursor in this buffer
