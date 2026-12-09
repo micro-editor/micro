@@ -43,68 +43,62 @@ type Delta struct {
 
 // DoTextEvent runs a text event
 func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
-	oldl := eh.buf.LinesNum()
-
 	if useUndo {
-		eh.Execute(t)
+		if !eh.Execute(t) {
+			return
+		}
 	} else {
 		ExecuteTextEvent(t, eh.buf)
 	}
+	// deferred, so that plugins see the relocated cursors
+	defer eh.runAfterTextEvent(t)
 
 	if len(t.Deltas) != 1 {
 		return
 	}
 
-	text := t.Deltas[0].Text
+	// the event replaced the text from start to oldEnd with the text from start
+	// to newEnd
 	start := t.Deltas[0].Start
-	lastnl := -1
-	var endX int
-	var textX int
-	if t.EventType == TextEventInsert {
-		linecount := eh.buf.LinesNum() - oldl
-		textcount := util.CharacterCount(text)
-		lastnl = bytes.LastIndex(text, []byte{'\n'})
-		if lastnl >= 0 {
-			endX = util.CharacterCount(text[lastnl+1:])
-			textX = endX
-		} else {
-			endX = start.X + textcount
-			textX = textcount
+	var oldEnd, newEnd Loc
+	switch t.EventType {
+	case TextEventInsert:
+		oldEnd, newEnd = start, t.Deltas[0].End
+	case TextEventRemove:
+		oldEnd, newEnd = t.Deltas[0].End, start
+	case TextEventReplace:
+		// the delta holds the removed text and the end of the new text
+		x, y := util.TextExtent(t.Deltas[0].Text)
+		if y == 0 {
+			x += start.X
 		}
-		t.Deltas[0].End = clamp(Loc{endX, start.Y + linecount}, eh.buf.LineArray)
+		oldEnd, newEnd = Loc{x, start.Y + y}, t.Deltas[0].End
 	}
-	end := t.Deltas[0].End
 
-	for _, c := range eh.cursors {
-		move := func(loc Loc) Loc {
-			if t.EventType == TextEventInsert {
-				if start.Y != loc.Y && loc.GreaterThan(start) {
-					loc.Y += end.Y - start.Y
-				} else if loc.Y == start.Y && loc.GreaterEqual(start) {
-					loc.Y += end.Y - start.Y
-					if lastnl >= 0 {
-						loc.X += textX - start.X
-					} else {
-						loc.X += textX
-					}
-				}
-				return loc
-			} else {
-				if loc.Y != end.Y && loc.GreaterThan(end) {
-					loc.Y -= end.Y - start.Y
-				} else if loc.Y == end.Y && loc.GreaterEqual(end) {
-					loc = loc.MoveLA(-DiffLA(start, end, eh.buf.LineArray), eh.buf.LineArray)
-				} else if loc.GreaterThan(start) {
-					loc = start
-				}
-				return loc
-			}
+	// move returns where loc is after the event
+	move := func(loc Loc, isEventCursor bool) Loc {
+		// a location at the start of removed text stays there, unless it
+		// belongs to the cursor which replaces the text and hence moves along
+		if loc.LessThan(start) || loc == start && start != oldEnd && !isEventCursor {
+			return loc
 		}
-		c.Loc = move(c.Loc)
-		c.CurSelection[0] = move(c.CurSelection[0])
-		c.CurSelection[1] = move(c.CurSelection[1])
-		c.OrigSelection[0] = move(c.OrigSelection[0])
-		c.OrigSelection[1] = move(c.OrigSelection[1])
+		if loc.LessThan(oldEnd) {
+			return newEnd
+		}
+		if loc.Y == oldEnd.Y {
+			loc.X += newEnd.X - oldEnd.X
+		}
+		loc.Y += newEnd.Y - oldEnd.Y
+		return loc
+	}
+
+	for i, c := range eh.cursors {
+		isEventCursor := i == t.C.Num
+		c.Loc = move(c.Loc, isEventCursor)
+		c.CurSelection[0] = move(c.CurSelection[0], isEventCursor)
+		c.CurSelection[1] = move(c.CurSelection[1], isEventCursor)
+		c.OrigSelection[0] = move(c.OrigSelection[0], isEventCursor)
+		c.OrigSelection[1] = move(c.OrigSelection[1], isEventCursor)
 		c.Relocate()
 		c.StoreVisualX()
 	}
@@ -114,11 +108,19 @@ func (eh *EventHandler) DoTextEvent(t *TextEvent, useUndo bool) {
 	}
 }
 
+// runAfterTextEvent notifies the plugins that a text event has been applied
+func (eh *EventHandler) runAfterTextEvent(t *TextEvent) {
+	err := config.RunPluginFn("onAfterTextEvent", luar.New(ulua.L, eh.buf), luar.New(ulua.L, t))
+	if err != nil {
+		screen.TermMessage(err)
+	}
+}
+
 // ExecuteTextEvent runs a text event
 func ExecuteTextEvent(t *TextEvent, buf *SharedBuffer) {
 	if t.EventType == TextEventInsert {
-		for _, d := range t.Deltas {
-			buf.insert(d.Start, d.Text)
+		for i, d := range t.Deltas {
+			t.Deltas[i].End = buf.insert(d.Start, d.Text)
 		}
 	} else if t.EventType == TextEventRemove {
 		for i, d := range t.Deltas {
@@ -127,9 +129,8 @@ func ExecuteTextEvent(t *TextEvent, buf *SharedBuffer) {
 	} else if t.EventType == TextEventReplace {
 		for i, d := range t.Deltas {
 			t.Deltas[i].Text = buf.remove(d.Start, d.End)
-			buf.insert(d.Start, d.Text)
 			t.Deltas[i].Start = d.Start
-			t.Deltas[i].End = Loc{d.Start.X + util.CharacterCount(d.Text), d.Start.Y}
+			t.Deltas[i].End = buf.insert(d.Start, d.Text)
 		}
 		for i, j := 0, len(t.Deltas)-1; i < j; i, j = i+1, j-1 {
 			t.Deltas[i], t.Deltas[j] = t.Deltas[j], t.Deltas[i]
@@ -197,7 +198,7 @@ func (eh *EventHandler) InsertBytes(start Loc, text []byte) {
 	e := &TextEvent{
 		C:         *eh.cursors[eh.active],
 		EventType: TextEventInsert,
-		Deltas:    []Delta{{text, start, Loc{0, 0}}},
+		Deltas:    []Delta{{text, start, start}},
 		Time:      time.Now(),
 	}
 	eh.DoTextEvent(e, true)
@@ -227,32 +228,52 @@ func (eh *EventHandler) MultipleReplace(deltas []Delta) {
 		Deltas:    deltas,
 		Time:      time.Now(),
 	}
-	eh.Execute(e)
+	if eh.Execute(e) {
+		eh.runAfterTextEvent(e)
+	}
 }
 
 // Replace deletes from start to end and replaces it with the given string
 func (eh *EventHandler) Replace(start, end Loc, replace string) {
-	eh.Remove(start, end)
-	eh.Insert(start, replace)
+	start = clamp(start, eh.buf.LineArray)
+	end = clamp(end, eh.buf.LineArray)
+	if start.GreaterThan(end) {
+		start, end = end, start
+	}
+
+	if start == end {
+		eh.Insert(start, replace)
+	} else if replace == "" {
+		eh.Remove(start, end)
+	} else {
+		e := &TextEvent{
+			C:         *eh.cursors[eh.active],
+			EventType: TextEventReplace,
+			Deltas:    []Delta{{[]byte(replace), start, end}},
+			Time:      time.Now(),
+		}
+		eh.DoTextEvent(e, true)
+	}
 }
 
-// Execute a textevent and add it to the undo stack
-func (eh *EventHandler) Execute(t *TextEvent) {
-	if eh.RedoStack.Len() > 0 {
-		eh.RedoStack = new(TEStack)
-	}
-	eh.UndoStack.Push(t)
-
+// Execute a textevent and add it to the undo stack. Returns false if a plugin
+// vetoed the event, in which case the buffer and both stacks are unchanged
+func (eh *EventHandler) Execute(t *TextEvent) bool {
 	b, err := config.RunPluginFnBool(nil, "onBeforeTextEvent", luar.New(ulua.L, eh.buf), luar.New(ulua.L, t))
 	if err != nil {
 		screen.TermMessage(err)
 	}
 
 	if !b {
-		return
+		return false
 	}
 
+	if eh.RedoStack.Len() > 0 {
+		eh.RedoStack = new(TEStack)
+	}
 	ExecuteTextEvent(t, eh.buf)
+	eh.UndoStack.Push(t)
+	return true
 }
 
 // Undo the first event in the undo stack. Returns false if the stack is empty.
@@ -354,11 +375,23 @@ func (eh *EventHandler) updateTrailingWs(t *TextEvent) {
 	start := t.Deltas[0].Start
 	end := t.Deltas[0].End
 
+	// the delta of a replace event holds the removed text, so the added text
+	// has to be read from the buffer
+	linesAdded := end.Y - start.Y
+	switch t.EventType {
+	case TextEventRemove:
+		linesAdded = -linesAdded
+	case TextEventReplace:
+		_, linesRemoved := util.TextExtent(text)
+		linesAdded -= linesRemoved
+		text = eh.buf.Substr(start, end)
+	}
+
 	c := eh.cursors[eh.active]
 	isEol := func(loc Loc) bool {
 		return loc.X == util.CharacterCount(eh.buf.LineBytes(loc.Y))
 	}
-	if t.EventType == TextEventInsert && c.Loc == end && isEol(end) {
+	if t.EventType != TextEventRemove && c.Loc == end && isEol(end) {
 		var addedTrailingWs bool
 		addedAfterWs := false
 		addedWsOnly := false
@@ -391,9 +424,8 @@ func (eh *EventHandler) updateTrailingWs(t *TextEvent) {
 		} else if !removedAfterWs {
 			c.NewTrailingWsY = -1
 		}
-	} else if c.NewTrailingWsY != -1 && start.Y != end.Y && c.Loc.GreaterThan(start) &&
-		((t.EventType == TextEventInsert && c.Y == c.NewTrailingWsY+(end.Y-start.Y)) ||
-			(t.EventType == TextEventRemove && c.Y == c.NewTrailingWsY-(end.Y-start.Y))) {
+	} else if c.NewTrailingWsY != -1 && linesAdded != 0 && c.Loc.GreaterThan(start) &&
+		c.Y == c.NewTrailingWsY+linesAdded {
 		// The cursor still has its new trailingws
 		// but its line number was shifted by insert or remove of lines above
 		c.NewTrailingWsY = c.Y
