@@ -11,6 +11,7 @@ import (
 	"time"
 
 	shellquote "github.com/kballard/go-shellquote"
+	"github.com/mattn/go-runewidth"
 	"github.com/micro-editor/micro/v2/internal/buffer"
 	"github.com/micro-editor/micro/v2/internal/clipboard"
 	"github.com/micro-editor/micro/v2/internal/config"
@@ -1940,7 +1941,25 @@ func (h *BufPane) ForceQuit() bool {
 // closePrompt displays a prompt to save the buffer before closing it to proceed
 // with a different action or command
 func (h *BufPane) closePrompt(action string, callback func()) {
-	InfoBar.YNPrompt("Save changes to "+h.Buf.GetName()+" before closing? (y,n,esc)", func(yes, canceled bool) {
+	const prefix = "Save changes to "
+	const suffix = " before closing? (y,n,esc)"
+	const compact = "Save changes? (y,n,esc)"
+	const ellipsis = "…"
+	name := h.Buf.GetName()
+	format := func(width int) string {
+		available := width - len(prefix) - len(suffix)
+		if available <= runewidth.StringWidth(ellipsis) {
+			if width < len(compact) {
+				return runewidth.Truncate("Save? y/n", width, "")
+			}
+			return compact
+		}
+		if overflow := runewidth.StringWidth(name) - available; overflow > 0 {
+			return prefix + runewidth.TruncateLeft(name, overflow+runewidth.StringWidth(ellipsis), ellipsis) + suffix
+		}
+		return prefix + name + suffix
+	}
+	InfoBar.YNPromptWithFormatter(prefix+name+suffix, format, func(yes, canceled bool) {
 		if !canceled && !yes {
 			callback()
 		} else if !canceled && yes {

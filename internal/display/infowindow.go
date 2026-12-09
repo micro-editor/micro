@@ -227,7 +227,7 @@ func (i *InfoWindow) Display() {
 			style = i.errStyle()
 		}
 
-		display := i.Msg
+		display := i.DisplayMessage(i.Width)
 		for _, c := range display {
 			screen.SetContent(x, i.Y, c, nil, style)
 			x += runewidth.RuneWidth(c)
