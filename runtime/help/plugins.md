@@ -113,6 +113,38 @@ within. This is almost always the current bufpane.
 
 All available actions are listed in the keybindings section of the help.
 
+## Custom statusline fields
+
+If a long path crowds the statusline, you can show just the filename there
+with a Lua formatter. Add this to `~/.config/micro/init.lua`. If you already
+have an `init()` function, add the registration call to that function.
+
+```lua
+local micro = import("micro")
+local filepath = import("path/filepath")
+
+function shortname(buf)
+    return filepath.Base(buf:GetName())
+end
+
+function init()
+    micro.SetStatusInfoFn("initlua.shortname")
+end
+```
+
+In `~/.config/micro/settings.json`, set `statusformatl` to use the same
+qualified name. This example keeps the cursor position at the start of the
+line so it stays visible with a long filename.
+
+```json
+{
+    "statusformatl": "($(line),$(col)) $(initlua.shortname) $(modified)"
+}
+```
+
+Restart micro to load the formatter. You can also use
+`$(initlua.shortname)` in `statusformatr`.
+
 ## Accessing micro functions
 
 Some of micro's internal information is exposed in the form of packages, which
