@@ -3,6 +3,7 @@ package buffer
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/md5"
 	"errors"
 	"fmt"
@@ -116,6 +117,8 @@ type SharedBuffer struct {
 	// SyntaxDef represents the syntax highlighting definition being used
 	// This stores the highlighting rules and filetype detection info
 	SyntaxDef *highlight.Def
+	// cancelHighlight cancels any running background syntax highlighting goroutine
+	cancelHighlight context.CancelFunc
 
 	ModifiedThisFrame bool
 
@@ -525,10 +528,19 @@ func (b *Buffer) Close() {
 	}
 }
 
+// cancelHighlighting cancels any in-progress background syntax highlighting.
+func (b *SharedBuffer) cancelHighlighting() {
+	if b.cancelHighlight != nil {
+		b.cancelHighlight()
+		b.cancelHighlight = nil
+	}
+}
+
 // Fini should be called when a buffer is closed and performs
 // some cleanup
 func (b *Buffer) Fini() {
 	if !b.Shared() {
+		b.cancelHighlighting()
 		if !b.Modified() {
 			b.Serialize()
 		}
@@ -824,6 +836,7 @@ func (b *Buffer) UpdateRules() {
 	if !b.Type.Syntax {
 		return
 	}
+	b.cancelHighlighting()
 	ft := b.Settings["filetype"].(string)
 	if ft == "off" {
 		b.ClearMatches()
@@ -1007,10 +1020,22 @@ func (b *Buffer) UpdateRules() {
 	if b.SyntaxDef != nil {
 		b.Highlighter = highlight.NewHighlighter(b.SyntaxDef)
 		if b.Settings["syntax"].(bool) {
+			ctx, cancel := context.WithCancel(context.Background())
+			b.cancelHighlight = cancel
+			h := highlight.NewHighlighter(b.SyntaxDef)
 			go func() {
-				b.Highlighter.HighlightStates(b)
-				b.Highlighter.HighlightMatches(b, 0, b.End().Y)
-				screen.Redraw()
+				defer cancel()
+				h.HighlightStatesContext(ctx, b)
+				if ctx.Err() != nil {
+					return
+				}
+				b.Lock()
+				endLine := b.LinesNum() - 1
+				b.Unlock()
+				h.HighlightMatchesContext(ctx, b, 0, endLine)
+				if ctx.Err() == nil {
+					screen.Redraw()
+				}
 			}()
 		}
 	}

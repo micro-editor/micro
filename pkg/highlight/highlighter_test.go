@@ -1,8 +1,11 @@
 package highlight
 
 import (
+	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func testHighlighter(t *testing.T, syntax string) *Highlighter {
@@ -90,5 +93,125 @@ func TestRegionRulesApplyWithNestedRegion(t *testing.T) {
 	g, ok2 := matches[0][7]
 	if !ok2 || g != todo {
 		t.Errorf("%q: todo inside the comment was not highlighted", line)
+	}
+}
+
+type mockLineStates struct {
+	sync.Mutex
+	lines     [][]byte
+	states    []State
+	matches   []LineMatch
+	onLine    func(lineN int)
+	stateSets int
+	matchSets int
+}
+
+func newMockLineStates(lines []string, onLine func(int)) *mockLineStates {
+	data := make([][]byte, len(lines))
+	for i, l := range lines {
+		data[i] = []byte(l)
+	}
+	return &mockLineStates{
+		lines:   data,
+		states:  make([]State, len(lines)),
+		matches: make([]LineMatch, len(lines)),
+		onLine:  onLine,
+	}
+}
+
+func (m *mockLineStates) LineBytes(n int) []byte {
+	if m.onLine != nil {
+		m.onLine(n)
+	}
+	return m.lines[n]
+}
+
+func (m *mockLineStates) LinesNum() int {
+	return len(m.lines)
+}
+
+func (m *mockLineStates) State(lineN int) State {
+	return m.states[lineN]
+}
+
+func (m *mockLineStates) SetState(lineN int, s State) {
+	m.states[lineN] = s
+	m.stateSets++
+}
+
+func (m *mockLineStates) SetMatch(lineN int, lm LineMatch) {
+	m.matches[lineN] = lm
+	m.matchSets++
+}
+
+func TestHighlightStatesContextCancellation(t *testing.T) {
+	h := testHighlighter(t, regionSyntax)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	lines := make([]string, 100)
+	for i := range lines {
+		lines[i] = "// TODO"
+	}
+
+	input := newMockLineStates(lines, func(n int) {
+		if n == 5 {
+			cancel()
+		}
+	})
+
+	h.HighlightStatesContext(ctx, input)
+
+	if input.stateSets != 5 {
+		t.Fatalf("expected 5 states set before cancellation, got %d", input.stateSets)
+	}
+}
+
+func TestHighlightMatchesContextCancellation(t *testing.T) {
+	h := testHighlighter(t, regionSyntax)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	lines := make([]string, 100)
+	for i := range lines {
+		lines[i] = "// TODO"
+	}
+
+	input := newMockLineStates(lines, func(n int) {
+		if n == 5 {
+			cancel()
+		}
+	})
+
+	h.HighlightMatchesContext(ctx, input, 0, len(lines)-1)
+
+	if input.matchSets != 5 {
+		t.Fatalf("expected 5 matches set before cancellation, got %d", input.matchSets)
+	}
+}
+
+func TestHighlightMatchesContextCancelsLongLine(t *testing.T) {
+	const patternSyntax = `filetype: test
+
+rules:
+    - constant.number: "0x[0-9a-f]+"
+    - symbol.operator: ","
+`
+	h := testHighlighter(t, patternSyntax)
+	longLine := strings.Repeat("0x12, ", 40000)
+	input := newMockLineStates([]string{longLine}, nil)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.HighlightMatchesContext(ctx, input, 0, 0)
+	}()
+
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("HighlightMatchesContext did not stop promptly after cancellation on a long line")
 	}
 }

@@ -94,6 +94,7 @@ func (b *Buffer) DoSetOptionNative(option string, nativeValue any) {
 		b.setModified()
 	} else if option == "syntax" {
 		if !nativeValue.(bool) {
+			b.cancelHighlighting()
 			b.ClearMatches()
 		} else {
 			b.UpdateRules()
