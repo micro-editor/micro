@@ -49,8 +49,8 @@ Here are the available options:
 
     default value: `""` (empty string)
 
-* `basename`: in the infobar and tabbar, show only the basename of the file
-   being edited rather than the full path.
+* `basename`: show only the file's basename in the statusline, infobar, and
+   tabbar. Enable this when directory paths take up too much space.
 
     default value: `false`
 
@@ -439,6 +439,8 @@ Here are the available options:
    `percentage`, `opt`, `overwrite`, `bind`.
    The `opt` and `bind` directives take either an option or an action afterward
    and fill in the value of the option or the key bound to the action.
+   For an example of a custom directive, see `Custom statusline fields` in
+   `help plugins`.
 
     default value: `$(filename) $(modified)$(overwrite)($(line),$(col)) $(status.paste)|
                     ft:$(opt:filetype) | $(opt:fileformat) | $(opt:encoding)`
