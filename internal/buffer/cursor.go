@@ -337,9 +337,13 @@ func (c *Cursor) SelectWord() {
 	}
 
 	if !util.IsWordChar(c.RuneUnder(c.X)) {
+		if c.Loc == c.buf.End() {
+			return
+		}
 		c.SetSelectionStart(c.Loc)
 		c.SetSelectionEnd(c.Loc.Move(1, c.buf))
 		c.OrigSelection = c.CurSelection
+		c.Loc = c.CurSelection[1]
 		return
 	}
 

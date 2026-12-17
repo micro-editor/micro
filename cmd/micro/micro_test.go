@@ -333,6 +333,68 @@ func TestMultiCursor(t *testing.T) {
 	// TODO
 }
 
+func TestMultiCursorNonWordSelectCharByChar(t *testing.T) {
+	content := "config.xsession.windowManager != \"Something\"\nconfig.xsession.windowManager != \"Something\"\n"
+
+	setupMultiCursorOnDot := func(t *testing.T) *buffer.Buffer {
+		t.Helper()
+		file := createTestFile(t, content)
+		openFile(file)
+		buf := findBuffer(file)
+		if buf == nil {
+			t.Fatalf("Could not find buffer %s", file)
+		}
+
+		// Position cursor on the first '.' on line 0 (column 6).
+		for i := 0; i < len("config"); i++ {
+			injectKey(tcell.KeyRight, 0, tcell.ModNone)
+		}
+		assert.Equal(t, buffer.Loc{X: 6, Y: 0}, buf.GetActiveCursor().Loc)
+
+		// SpawnMultiCursor selects '.', second SpawnMultiCursor spawns on second '.',
+		// SkipMultiCursor advances the second cursor to the first '.' on line 1.
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		injectKey(tcell.KeyRune, 'x', tcell.ModAlt)
+
+		assert.Equal(t, 2, buf.NumCursors())
+		c0, c1 := buf.GetCursor(0), buf.GetCursor(1)
+		assert.Equal(t, ".", string(c0.GetSelection()))
+		assert.Equal(t, ".", string(c1.GetSelection()))
+		assert.Equal(t, buffer.Loc{X: 7, Y: 0}, c0.Loc)
+		assert.Equal(t, buffer.Loc{X: 7, Y: 1}, c1.Loc)
+		return buf
+	}
+
+	t.Run("SelectRight keeps all cursors aligned", func(t *testing.T) {
+		buf := setupMultiCursorOnDot(t)
+		injectKey(tcell.KeyRight, 0, tcell.ModShift)
+
+		c0, c1 := buf.GetCursor(0), buf.GetCursor(1)
+		assert.Equal(t, ".x", string(c0.GetSelection()))
+		assert.Equal(t, ".x", string(c1.GetSelection()))
+		assert.Equal(t, buffer.Loc{X: 8, Y: 0}, c0.Loc)
+		assert.Equal(t, buffer.Loc{X: 8, Y: 1}, c1.Loc)
+	})
+
+	t.Run("SelectLeft keeps all cursors aligned", func(t *testing.T) {
+		buf := setupMultiCursorOnDot(t)
+		injectKey(tcell.KeyLeft, 0, tcell.ModShift)
+
+		c0, c1 := buf.GetCursor(0), buf.GetCursor(1)
+		assert.Equal(t, "", string(c0.GetSelection()))
+		assert.Equal(t, "", string(c1.GetSelection()))
+		assert.Equal(t, buffer.Loc{X: 6, Y: 0}, c0.Loc)
+		assert.Equal(t, buffer.Loc{X: 6, Y: 1}, c1.Loc)
+
+		injectKey(tcell.KeyLeft, 0, tcell.ModShift)
+		assert.Equal(t, "g", string(c0.GetSelection()))
+		assert.Equal(t, "g", string(c1.GetSelection()))
+		assert.Equal(t, buffer.Loc{X: 5, Y: 0}, c0.Loc)
+		assert.Equal(t, buffer.Loc{X: 5, Y: 1}, c1.Loc)
+	})
+}
+
 func TestSettingsPersistence(t *testing.T) {
 	// TODO
 }
