@@ -301,11 +301,7 @@ func getIncludesInRegion(region *region) []string {
 // ResolveInclude combines the rules of the given file with the Def wherever
 // the Def includes the file's filetype. It returns the error if the file
 // fails to parse.
-func ResolveInclude(def *Def, file *File) error {
-	return resolveIncludeInDef(file, def)
-}
-
-func resolveIncludeInDef(file *File, d *Def) error {
+func ResolveInclude(d *Def, file *File) error {
 	for _, lang := range d.rules.includes {
 		if lang == file.FileType {
 			searchDef, err := ParseDef(file, nil)
