@@ -94,6 +94,42 @@ that micro defines:
 
 * `preRune(bufpane, rune)`: runs before the composed rune will be inserted
 
+* `onBeforeTextEvent(buf, event)`: runs before the text of a buffer is
+   modified. The input contains the shared buffer object (the part of a buffer
+   which is shared between all of its views) and the text event. Returns a
+   boolean: if any plugin returns `false`, the event is discarded and neither
+   the buffer nor its undo and redo history change. It does not run for undo
+   and redo.
+
+* `onAfterTextEvent(buf, event)`: runs after the text of a buffer has been
+   modified and the cursors have been moved accordingly. The input is the same
+   as for `onBeforeTextEvent`, the return value is ignored. It also runs for
+   undo and redo, where the cursor which made the change is only restored
+   after an undo has run this callback.
+
+   The `EventType` of a text event is `1` for an insertion, `-1` for a removal
+   and `0` for a replacement; undoing an insertion is a removal and vice versa.
+   Its list `Deltas` (indexed from 1) holds the changes, each with the fields
+   `Text`, `Start` and `End`. In `onAfterTextEvent`:
+
+    - insertion: `Text` was inserted and now reaches from `Start` to `End`
+    - removal: `Text` was removed from the range `Start` to `End`
+    - replacement: `Text` is the removed text, which began at `Start`; the new
+      text now reaches from `Start` to `End`
+
+   In `onBeforeTextEvent` the change has not happened yet: an insertion will
+   insert `Text` at `Start`, a removal will remove the range `Start` to `End`
+   and a replacement will replace that range with `Text`.
+
+   A replacement may have several deltas, e.g. when replacing all matches of a
+   search. In `onAfterTextEvent` they are listed in the reverse order in which
+   they were applied, and the locations of each refer to the text as it was
+   right after applying it.
+
+   Modifying a buffer inside one of these two callbacks runs them again, so
+   take care to avoid endless recursion. This includes writing to the log
+   buffer with `Log` from `micro/buffer`.
+
 * `onAnyEvent()`: runs when literally anything happens. It is useful for
    detecting various changes of micro's state that cannot be detected
    using other callbacks.
@@ -367,6 +403,9 @@ The packages and their contents are listed below (in Go type signatures):
                   (http.Response, error)`: makes a http request.
     - `CharacterCountInString(str string) int`: returns the number of
        characters in a string
+    - `TextExtent(text []byte) (int, int)`: returns the number of characters
+       after the last line break of a text and the number of line breaks in it.
+       Useful to find where the text of a text event ends.
     - `RuneStr(r rune) string`: converts a rune to a string.
 
     Relevant links:
