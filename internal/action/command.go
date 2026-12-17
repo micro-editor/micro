@@ -143,6 +143,7 @@ func (h *BufPane) TextFilterCmd(args []string) {
 	}
 
 	for _, c := range h.Buf.GetCursors() {
+		h.Buf.SetCurCursor(c.Num)
 		sel := c.GetSelection()
 		fromSelection := len(sel) > 0
 		if !fromSelection {
@@ -159,10 +160,17 @@ func (h *BufPane) TextFilterCmd(args []string) {
 			InfoBar.Error(err.Error() + " " + berr.String())
 			return
 		}
-		c.DeleteSelection()
-		insertStart := c.Loc
 		insertedText := bout.String()
-		h.Buf.Insert(c.Loc, insertedText)
+		insertStart := c.Loc
+		if c.HasSelection() {
+			insertStart = c.CurSelection[0]
+			if insertStart.GreaterThan(c.CurSelection[1]) {
+				insertStart = c.CurSelection[1]
+			}
+			c.ReplaceSelection(insertedText)
+		} else {
+			h.Buf.Insert(c.Loc, insertedText)
+		}
 
 		if fromSelection {
 			// Select the pasted output if the input was selected

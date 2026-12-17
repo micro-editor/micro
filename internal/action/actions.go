@@ -689,14 +689,22 @@ func (h *BufPane) SelectToEnd() bool {
 // InsertNewline inserts a newline plus possible some whitespace if autoindent is on
 func (h *BufPane) InsertNewline() bool {
 	// Insert a newline
+	var ws []byte
+	var cx int
 	if h.Cursor.HasSelection() {
-		h.Cursor.DeleteSelection()
+		start := h.Cursor.CurSelection[0]
+		if start.GreaterThan(h.Cursor.CurSelection[1]) {
+			start = h.Cursor.CurSelection[1]
+		}
+		ws = util.GetLeadingWhitespace(h.Buf.LineBytes(start.Y))
+		cx = start.X
+		h.Cursor.ReplaceSelection("\n")
 		h.Cursor.ResetSelection()
+	} else {
+		ws = util.GetLeadingWhitespace(h.Buf.LineBytes(h.Cursor.Y))
+		cx = h.Cursor.X
+		h.Buf.Insert(h.Cursor.Loc, "\n")
 	}
-
-	ws := util.GetLeadingWhitespace(h.Buf.LineBytes(h.Cursor.Y))
-	cx := h.Cursor.X
-	h.Buf.Insert(h.Cursor.Loc, "\n")
 	// h.Cursor.Right()
 
 	if h.Buf.Settings["autoindent"].(bool) {
@@ -1648,11 +1656,11 @@ func (h *BufPane) paste(clip string) {
 	}
 
 	if h.Cursor.HasSelection() {
-		h.Cursor.DeleteSelection()
+		h.Cursor.ReplaceSelection(clip)
 		h.Cursor.ResetSelection()
+	} else {
+		h.Buf.Insert(h.Cursor.Loc, clip)
 	}
-
-	h.Buf.Insert(h.Cursor.Loc, clip)
 	// h.Cursor.Loc = h.Cursor.Loc.Move(Count(clip), h.Buf)
 	h.freshClip = false
 	InfoBar.Message("Pasted clipboard")
