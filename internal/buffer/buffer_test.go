@@ -4,6 +4,7 @@ import (
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/micro-editor/micro/v2/internal/config"
 	ulua "github.com/micro-editor/micro/v2/internal/lua"
@@ -320,4 +321,56 @@ func BenchmarkEdit1000000Lines100Cursors(b *testing.B) {
 
 func BenchmarkEdit1000000Lines1000Cursors(b *testing.B) {
 	benchEdit(b, 1000000, 1000)
+}
+
+func TestCloseCancelsBackgroundHighlighting(t *testing.T) {
+	text := strings.Repeat("int x = 1; // TODO\n", 200)
+	b := NewBufferFromString(text, "test.c", BTDefault)
+	b.SetOptionNative("syntax", false)
+	b.ClearMatches()
+
+	// Hold the buffer lock so the background highlighter blocks until Close cancels it.
+	b.Lock()
+	b.Settings["syntax"] = true
+	b.UpdateRules()
+	b.Close()
+	b.Unlock()
+
+	time.Sleep(50 * time.Millisecond)
+
+	if m := b.Match(0); m != nil {
+		t.Fatalf("expected line 0 not to be highlighted after Close, got %v", m)
+	}
+	if m := b.Match(b.LinesNum() - 1); m != nil {
+		t.Fatalf("expected last line not to be highlighted after Close, got %v", m)
+	}
+}
+
+func TestCloseSharedBufferKeepsBackgroundHighlighting(t *testing.T) {
+	text := "int x = 1;\n"
+	b1 := NewBufferFromString(text, "shared.c", BTDefault)
+	b1.SetOptionNative("syntax", false)
+	b1.ClearMatches()
+
+	b2 := &Buffer{
+		SharedBuffer: b1.SharedBuffer,
+	}
+	OpenBuffers = append(OpenBuffers, b2)
+	defer b2.Close()
+
+	b1.Lock()
+	b1.Settings["syntax"] = true
+	b1.UpdateRules()
+	// Closing b1 while b2 still shares the SharedBuffer must not cancel highlighting.
+	b1.Close()
+	b1.Unlock()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if b2.Match(0) != nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("expected background highlighting to complete while shared buffer is still open")
 }

@@ -1,9 +1,14 @@
 package highlight
 
 import (
+	"context"
 	"regexp"
 	"strings"
 )
+
+func isCanceled(ctx context.Context) bool {
+	return ctx != nil && ctx.Err() != nil
+}
 
 func sliceStart(slc []byte, index int) []byte {
 	len := len(slc)
@@ -101,16 +106,22 @@ func findIndex(regex *regexp.Regexp, skip *regexp.Regexp, str []byte) []int {
 	return []int{runePos(match[0], str), runePos(match[1], str)}
 }
 
-func findAllIndex(regex *regexp.Regexp, str []byte) [][]int {
+func findAllIndex(ctx context.Context, regex *regexp.Regexp, str []byte) [][]int {
 	matches := regex.FindAllIndex(str, -1)
 	for i, m := range matches {
+		if i&1023 == 0 && isCanceled(ctx) {
+			return nil
+		}
 		matches[i][0] = runePos(m[0], str)
 		matches[i][1] = runePos(m[1], str)
 	}
 	return matches
 }
 
-func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchEnd bool, lineNum int, line []byte, curRegion *region, statesOnly bool) LineMatch {
+func (h *Highlighter) highlightRegion(ctx context.Context, highlights LineMatch, start int, canMatchEnd bool, lineNum int, line []byte, curRegion *region, statesOnly bool) LineMatch {
+	if isCanceled(ctx) {
+		return highlights
+	}
 	lineLen := CharacterCount(line)
 	if start == 0 {
 		if !statesOnly {
@@ -133,6 +144,9 @@ func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchE
 	}
 	if searchNesting {
 		for _, r := range curRegion.rules.regions {
+			if isCanceled(ctx) {
+				return highlights
+			}
 			loc := findIndex(r.start, r.skip, line)
 			if loc != nil {
 				if loc[0] < firstLoc[0] {
@@ -151,8 +165,11 @@ func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchE
 
 		if searchNesting {
 			for _, p := range curRegion.rules.patterns {
+				if isCanceled(ctx) {
+					return highlights
+				}
 				if curRegion.group == curRegion.limitGroup || p.group == curRegion.limitGroup {
-					matches := findAllIndex(p.regex, sliceEnd(line, firstLoc[0]))
+					matches := findAllIndex(ctx, p.regex, sliceEnd(line, firstLoc[0]))
 					for _, m := range matches {
 						for i := m[0]; i < m[1]; i++ {
 							fullHighlights[i] = p.group
@@ -172,7 +189,7 @@ func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchE
 		if !statesOnly {
 			highlights[start+firstLoc[0]] = firstRegion.limitGroup
 		}
-		h.highlightRegion(highlights, start+firstLoc[1], canMatchEnd, lineNum, sliceStart(line, firstLoc[1]), firstRegion, statesOnly)
+		h.highlightRegion(ctx, highlights, start+firstLoc[1], canMatchEnd, lineNum, sliceStart(line, firstLoc[1]), firstRegion, statesOnly)
 		return highlights
 	}
 
@@ -185,13 +202,13 @@ func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchE
 			if !statesOnly {
 				highlights[start+loc[1]] = 0
 			}
-			h.highlightEmptyRegion(highlights, start+loc[1], canMatchEnd, lineNum, sliceStart(line, loc[1]), statesOnly)
+			h.highlightEmptyRegion(ctx, highlights, start+loc[1], canMatchEnd, lineNum, sliceStart(line, loc[1]), statesOnly)
 			return highlights
 		}
 		if !statesOnly {
 			highlights[start+loc[1]] = curRegion.parent.group
 		}
-		h.highlightRegion(highlights, start+loc[1], canMatchEnd, lineNum, sliceStart(line, loc[1]), curRegion.parent, statesOnly)
+		h.highlightRegion(ctx, highlights, start+loc[1], canMatchEnd, lineNum, sliceStart(line, loc[1]), curRegion.parent, statesOnly)
 		return highlights
 	}
 
@@ -202,7 +219,10 @@ func (h *Highlighter) highlightRegion(highlights LineMatch, start int, canMatchE
 	return highlights
 }
 
-func (h *Highlighter) highlightEmptyRegion(highlights LineMatch, start int, canMatchEnd bool, lineNum int, line []byte, statesOnly bool) LineMatch {
+func (h *Highlighter) highlightEmptyRegion(ctx context.Context, highlights LineMatch, start int, canMatchEnd bool, lineNum int, line []byte, statesOnly bool) LineMatch {
+	if isCanceled(ctx) {
+		return highlights
+	}
 	lineLen := CharacterCount(line)
 	if lineLen == 0 {
 		if canMatchEnd {
@@ -214,6 +234,9 @@ func (h *Highlighter) highlightEmptyRegion(highlights LineMatch, start int, canM
 	var firstRegion *region
 	firstLoc := []int{lineLen, 0}
 	for _, r := range h.Def.rules.regions {
+		if isCanceled(ctx) {
+			return highlights
+		}
 		loc := findIndex(r.start, r.skip, line)
 		if loc != nil {
 			if loc[0] < firstLoc[0] {
@@ -226,8 +249,8 @@ func (h *Highlighter) highlightEmptyRegion(highlights LineMatch, start int, canM
 		if !statesOnly {
 			highlights[start+firstLoc[0]] = firstRegion.limitGroup
 		}
-		h.highlightEmptyRegion(highlights, start, false, lineNum, sliceEnd(line, firstLoc[0]), statesOnly)
-		h.highlightRegion(highlights, start+firstLoc[1], canMatchEnd, lineNum, sliceStart(line, firstLoc[1]), firstRegion, statesOnly)
+		h.highlightEmptyRegion(ctx, highlights, start, false, lineNum, sliceEnd(line, firstLoc[0]), statesOnly)
+		h.highlightRegion(ctx, highlights, start+firstLoc[1], canMatchEnd, lineNum, sliceStart(line, firstLoc[1]), firstRegion, statesOnly)
 		return highlights
 	}
 
@@ -241,7 +264,10 @@ func (h *Highlighter) highlightEmptyRegion(highlights LineMatch, start int, canM
 
 	fullHighlights := make([]Group, len(line))
 	for _, p := range h.Def.rules.patterns {
-		matches := findAllIndex(p.regex, line)
+		if isCanceled(ctx) {
+			return highlights
+		}
+		matches := findAllIndex(ctx, p.regex, line)
 		for _, m := range matches {
 			for i := m[0]; i < m[1]; i++ {
 				fullHighlights[i] = p.group
@@ -276,9 +302,9 @@ func (h *Highlighter) HighlightString(input string) []LineMatch {
 		highlights := make(LineMatch)
 
 		if i == 0 || h.lastRegion == nil {
-			lineMatches = append(lineMatches, h.highlightEmptyRegion(highlights, 0, true, i, line, false))
+			lineMatches = append(lineMatches, h.highlightEmptyRegion(nil, highlights, 0, true, i, line, false))
 		} else {
-			lineMatches = append(lineMatches, h.highlightRegion(highlights, 0, true, i, line, h.lastRegion, false))
+			lineMatches = append(lineMatches, h.highlightRegion(nil, highlights, 0, true, i, line, h.lastRegion, false))
 		}
 	}
 
@@ -287,7 +313,15 @@ func (h *Highlighter) HighlightString(input string) []LineMatch {
 
 // HighlightStates correctly sets all states for the buffer
 func (h *Highlighter) HighlightStates(input LineStates) {
+	h.HighlightStatesContext(nil, input)
+}
+
+// HighlightStatesContext is like HighlightStates, but stops early if ctx is canceled
+func (h *Highlighter) HighlightStatesContext(ctx context.Context, input LineStates) {
 	for i := 0; ; i++ {
+		if isCanceled(ctx) {
+			return
+		}
 		input.Lock()
 		if i >= input.LinesNum() {
 			input.Unlock()
@@ -298,9 +332,14 @@ func (h *Highlighter) HighlightStates(input LineStates) {
 		// highlights := make(LineMatch)
 
 		if i == 0 || h.lastRegion == nil {
-			h.highlightEmptyRegion(nil, 0, true, i, line, true)
+			h.highlightEmptyRegion(ctx, nil, 0, true, i, line, true)
 		} else {
-			h.highlightRegion(nil, 0, true, i, line, h.lastRegion, true)
+			h.highlightRegion(ctx, nil, 0, true, i, line, h.lastRegion, true)
+		}
+
+		if isCanceled(ctx) {
+			input.Unlock()
+			return
 		}
 
 		curState := h.lastRegion
@@ -314,7 +353,15 @@ func (h *Highlighter) HighlightStates(input LineStates) {
 // It sets all other matches in the buffer to nil to conserve memory
 // This assumes that all the states are set correctly
 func (h *Highlighter) HighlightMatches(input LineStates, startline, endline int) {
+	h.HighlightMatchesContext(nil, input, startline, endline)
+}
+
+// HighlightMatchesContext is like HighlightMatches, but stops early if ctx is canceled
+func (h *Highlighter) HighlightMatchesContext(ctx context.Context, input LineStates, startline, endline int) {
 	for i := startline; i <= endline; i++ {
+		if isCanceled(ctx) {
+			return
+		}
 		input.Lock()
 		if i >= input.LinesNum() {
 			input.Unlock()
@@ -326,9 +373,14 @@ func (h *Highlighter) HighlightMatches(input LineStates, startline, endline int)
 
 		var match LineMatch
 		if i == 0 || input.State(i-1) == nil {
-			match = h.highlightEmptyRegion(highlights, 0, true, i, line, false)
+			match = h.highlightEmptyRegion(ctx, highlights, 0, true, i, line, false)
 		} else {
-			match = h.highlightRegion(highlights, 0, true, i, line, input.State(i-1), false)
+			match = h.highlightRegion(ctx, highlights, 0, true, i, line, input.State(i-1), false)
+		}
+
+		if isCanceled(ctx) {
+			input.Unlock()
+			return
 		}
 
 		input.SetMatch(i, match)
@@ -362,9 +414,9 @@ func (h *Highlighter) ReHighlightStates(input LineStates, startline int) int {
 
 		// var match LineMatch
 		if i == 0 || h.lastRegion == nil {
-			h.highlightEmptyRegion(nil, 0, true, i, line, true)
+			h.highlightEmptyRegion(nil, nil, 0, true, i, line, true)
 		} else {
-			h.highlightRegion(nil, 0, true, i, line, h.lastRegion, true)
+			h.highlightRegion(nil, nil, 0, true, i, line, h.lastRegion, true)
 		}
 		curState := h.lastRegion
 		lastState := input.State(i)
@@ -395,9 +447,9 @@ func (h *Highlighter) ReHighlightLine(input LineStates, lineN int) {
 
 	var match LineMatch
 	if lineN == 0 || h.lastRegion == nil {
-		match = h.highlightEmptyRegion(highlights, 0, true, lineN, line, false)
+		match = h.highlightEmptyRegion(nil, highlights, 0, true, lineN, line, false)
 	} else {
-		match = h.highlightRegion(highlights, 0, true, lineN, line, h.lastRegion, false)
+		match = h.highlightRegion(nil, highlights, 0, true, lineN, line, h.lastRegion, false)
 	}
 	curState := h.lastRegion
 
