@@ -24,7 +24,9 @@ func newPaneWithCursors(t *testing.T, text string, ncursors int) *BufPane {
 	assert.NoError(t, s.Init())
 	screen.Screen = s
 	InitGlobals()
-	assert.NoError(t, clipboard.Initialize(clipboard.Internal))
+	previousMethod := clipboard.CurrentMethod
+	clipboard.SetMethod("internal")
+	t.Cleanup(func() { clipboard.CurrentMethod = previousMethod })
 
 	b := buffer.NewBufferFromString(text, "", buffer.BTDefault)
 	h := NewBufPaneFromBuf(b, nil)
@@ -38,6 +40,9 @@ func newPaneWithCursors(t *testing.T, text string, ncursors int) *BufPane {
 
 func TestPasteEventPastesAtEveryCursor(t *testing.T) {
 	h := newPaneWithCursors(t, "a\nb\nc", 3)
+	for i, part := range []string{"1", "2", "3"} {
+		assert.NoError(t, clipboard.WriteMulti(part, clipboard.ClipboardReg, i, 3))
+	}
 
 	h.HandleEvent(tcell.NewEventPaste("X", ""))
 
@@ -51,11 +56,10 @@ func TestPasteEventUsesMultiClipboardPerCursor(t *testing.T) {
 	for i, s := range []string{"1", "2", "3"} {
 		assert.NoError(t, clipboard.WriteMulti(s, clipboard.ClipboardReg, i, 3))
 	}
-	all, err := clipboard.Read(clipboard.ClipboardReg)
-	assert.NoError(t, err)
-	assert.Equal(t, "123", all)
+	// The event carries the original copy even if the clipboard has changed.
+	assert.NoError(t, clipboard.Write("different", clipboard.ClipboardReg))
 
-	h.HandleEvent(tcell.NewEventPaste(all, ""))
+	h.HandleEvent(tcell.NewEventPaste("123", ""))
 
 	assert.Equal(t, "1a\n2b\n3c", string(h.Buf.Bytes()))
 }
