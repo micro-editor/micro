@@ -3,6 +3,8 @@ package highlight
 import (
 	"strings"
 	"testing"
+
+	config "github.com/micro-editor/micro/v2/runtime"
 )
 
 func testHighlighter(t *testing.T, syntax string) *Highlighter {
@@ -90,5 +92,24 @@ func TestRegionRulesApplyWithNestedRegion(t *testing.T) {
 	g, ok2 := matches[0][7]
 	if !ok2 || g != todo {
 		t.Errorf("%q: todo inside the comment was not highlighted", line)
+	}
+}
+
+func TestZshEscapedQuote(t *testing.T) {
+	syntax, err := config.Asset("syntax/zsh.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testHighlighter(t, string(syntax))
+	line := `printf 'it'\''s a problem' # comment`
+	matches := h.HighlightString(line)[0]
+	for text, group := range map[string]string{
+		`\'`:            "constant.specialChar",
+		`'s a problem'`: "constant.string",
+		" # comment":    "comment",
+	} {
+		if got := matches[strings.Index(line, text)]; got != Groups[group] {
+			t.Errorf("%q: got %v, want %s", text, got, group)
+		}
 	}
 }

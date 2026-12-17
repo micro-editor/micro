@@ -11,7 +11,7 @@ rules:
       ## Conditionals and control flow
     - statement: "\\b(always|break|bye|case|continue|disown|do|done|elif|else|esac|exit|fi|for|function|if|in|local|read|return|select|shift|then|time|until|while)\\b"
 
-    - statement: "(\\{|\\}|\\(|\\)|\\;|\\]|\\[|`|\\\\|\\$|<|>|!|=|&|\\|)"
+    - statement: "(\\{|\\}|\\(|\\)|\\;|\\]|\\[|`|\\$|<|>|!|=|&|\\|)"
       ## Conditional flags
     - special: "-[Ldefgruwx]\\b"
     - special: "-(eq|ne|gt|lt|ge|le|s|n|z)\\b"
@@ -32,6 +32,11 @@ rules:
 
       ## Variables
     - identifier: "\\$\\{?[0-9A-Z_!@#$*?-]+\\}?" #(i)
+
+    - constant.specialChar:
+        start: "\\\\"
+        end: ".|$"
+        rules: []
 
     - constant.string:
         start: "\""
