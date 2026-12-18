@@ -1,6 +1,7 @@
 package action
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -152,7 +153,7 @@ func BufMapEvent(k Event, action string) {
 			var success bool
 			if _, ok := MultiActions[names[i]]; ok {
 				success = true
-				for _, c := range h.Buf.GetCursors() {
+				for _, c := range h.cursorsInRunOrder(names[i]) {
 					h.Buf.SetCurCursor(c.Num)
 					h.Cursor = c
 					success = success && h.execAction(a, names[i], te)
@@ -185,6 +186,30 @@ func BufMapEvent(k Event, action string) {
 	case MouseEvent:
 		BufBindings.RegisterMouseBinding(e, BufMouseActionGeneral(bufAction))
 	}
+}
+
+// cursorsInRunOrder returns the cursors in the order in which the given
+// multi-cursor action has to be run for them. Most actions don't depend on the
+// order. MoveLinesUp and MoveLinesDown are run starting from the cursor that
+// is nearest to the destination of the move, so that a cursor never has to
+// move a line onto the line of a cursor that has not been moved yet. The
+// order of the cursors in the buffer is the order in which they were created,
+// which does not have to follow their positions.
+func (h *BufPane) cursorsInRunOrder(action string) []*buffer.Cursor {
+	cursors := h.Buf.GetCursors()
+	switch action {
+	case "MoveLinesUp":
+		cursors = append([]*buffer.Cursor(nil), cursors...)
+		sort.SliceStable(cursors, func(i, j int) bool {
+			return cursors[i].Loc.LessThan(cursors[j].Loc)
+		})
+	case "MoveLinesDown":
+		cursors = append([]*buffer.Cursor(nil), cursors...)
+		sort.SliceStable(cursors, func(i, j int) bool {
+			return cursors[i].Loc.GreaterThan(cursors[j].Loc)
+		})
+	}
+	return cursors
 }
 
 // BufUnmap unmaps a key or mouse event from any action
