@@ -64,6 +64,26 @@ func DecodeCharacterInString(str string) (rune, []rune, int) {
 	return r, combc, size
 }
 
+// CharacterRunes returns the base rune at each character position, ignoring
+// combining marks just like CharacterCount.
+func CharacterRunes(b []byte) []rune {
+	runes := []rune(string(b))
+	if len(runes) == len(b) {
+		return runes
+	}
+	return stripMarks(runes)
+}
+
+func stripMarks(runes []rune) []rune {
+	chars := runes[:0]
+	for _, r := range runes {
+		if !isMark(r) {
+			chars = append(chars, r)
+		}
+	}
+	return chars
+}
+
 // CharacterCount returns the number of characters in a byte array
 // Similar to utf8.RuneCount but for unicode characters
 func CharacterCount(b []byte) int {
