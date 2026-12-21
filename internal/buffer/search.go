@@ -226,17 +226,14 @@ func (b *Buffer) ReplaceRegex(start, end Loc, search *regexp.Regexp, replace []b
 				deltas = append(deltas, Delta{newText, match[0], match[1]})
 			}
 		} else {
-			newLine := search.ReplaceAllFunc(l, func(in []byte) []byte {
-				found++
-				var result []byte
-				if captureGroups {
-					match := search.FindSubmatchIndex(in)
-					result = search.Expand(result, replace, in, match)
-				} else {
-					result = replace
-				}
-				return result
-			})
+			found += len(search.FindAllIndex(l, -1))
+			var newLine []byte
+			if captureGroups {
+				// expand against the whole line, so that context such as \B is kept
+				newLine = search.ReplaceAll(l, replace)
+			} else {
+				newLine = search.ReplaceAllLiteral(l, replace)
+			}
 			deltas = append(deltas, Delta{newLine, Loc{0, i}, Loc{charCount, i}})
 		}
 	}
