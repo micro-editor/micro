@@ -84,10 +84,17 @@ func ReadMulti(r Register, num, ncursors int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return SplitMulti(r, clip, num, ncursors), nil
+}
+
+// SplitMulti returns the part of the clipboard text clip that belongs to the
+// given cursor if the internal multi-clipboard is valid and up-to-date with
+// clip, and clip itself otherwise
+func SplitMulti(r Register, clip string, num, ncursors int) string {
 	if ValidMulti(r, clip, ncursors) {
-		return multi.getText(r, num), nil
+		return multi.getText(r, num)
 	}
-	return clip, nil
+	return clip
 }
 
 // WriteMulti writes text to a clipboard register for a certain multi-cursor
