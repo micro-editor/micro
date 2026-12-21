@@ -26,6 +26,32 @@ func init() {
 	config.GlobalSettings["fastdirty"] = true
 }
 
+func TestFindMatchingBraceCombiningMarks(t *testing.T) {
+	// The first line has five buffer columns: a(ee).
+	b := NewBufferFromString("a\u0301(e\u0301e\u0301)\n{\n  b\u0308{c}\n  d\u0303}", "", BTDefault)
+	defer b.Close()
+
+	for _, tc := range []struct {
+		name        string
+		start, want Loc
+		left        bool
+	}{
+		{"forward", Loc{1, 0}, Loc{4, 0}, false},
+		{"backward", Loc{4, 0}, Loc{1, 0}, false},
+		{"after opening", Loc{2, 0}, Loc{4, 0}, true},
+		{"after closing", Loc{5, 0}, Loc{1, 0}, true},
+		{"nested forward", Loc{0, 1}, Loc{3, 3}, false},
+		{"nested backward", Loc{3, 3}, Loc{0, 1}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, left, found := b.FindMatchingBrace(tc.start)
+			assert.True(t, found)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.left, left)
+		})
+	}
+}
+
 func check(t *testing.T, before []string, operations []operation, after []string) {
 	assert := assert.New(t)
 
