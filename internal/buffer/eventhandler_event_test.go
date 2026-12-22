@@ -1217,3 +1217,428 @@ func TestMultipleReplace(t *testing.T) {
 		t.Errorf("Undo MultipleReplace failed, expected '%s', got '%s'", expectedUndo, string(buf.Bytes()))
 	}
 }
+
+func TestReplaceAdjacentTwoCursors(t *testing.T) {
+	buf := NewBufferFromString("cc", "", BTDefault)
+	c1 := makeCursorWithSelection(buf, 1, 0, 0, 0, 1, 0)
+	c2 := makeCursorWithSelection(buf, 2, 0, 1, 0, 2, 0)
+	buf.SetCursors([]*Cursor{c1, c2})
+	buf.UpdateCursors()
+
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		buf.Replace(c.CurSelection[0], c.CurSelection[1], "x")
+		c.ResetSelection()
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xx" {
+		t.Errorf("Expected 'xx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors after MergeCursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) {
+		t.Errorf("Expected cursor 0 at {1, 0}, got %v", buf.GetCursor(0).Loc)
+	}
+	if buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("Expected cursor 1 at {2, 0}, got %v", buf.GetCursor(1).Loc)
+	}
+
+	// Undo both replaces and verify text and selections are restored
+	buf.SetCurCursor(0)
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+
+	if string(buf.Bytes()) != "cc" {
+		t.Errorf("After undo, expected 'cc', got '%s'", string(buf.Bytes()))
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) || buf.GetCursor(0).CurSelection != ([2]Loc{{0, 0}, {1, 0}}) {
+		t.Errorf("After undo, expected cursor 0 at {1, 0} with sel [{0,0},{1,0}], got %v %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(0).CurSelection)
+	}
+	if buf.GetCursor(1).Loc != (Loc{2, 0}) || buf.GetCursor(1).CurSelection != ([2]Loc{{1, 0}, {2, 0}}) {
+		t.Errorf("After undo, expected cursor 1 at {2, 0} with sel [{1,0},{2,0}], got %v %v",
+			buf.GetCursor(1).Loc, buf.GetCursor(1).CurSelection)
+	}
+
+	// Redo both replaces and verify both cursors remain distinct
+	buf.RedoOneEvent()
+	buf.RedoOneEvent()
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xx" {
+		t.Errorf("After redo, expected 'xx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("After redo, expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) {
+		t.Errorf("After redo, expected cursor 0 at {1, 0}, got %v", buf.GetCursor(0).Loc)
+	}
+	if buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("After redo, expected cursor 1 at {2, 0}, got %v", buf.GetCursor(1).Loc)
+	}
+}
+
+func TestReplaceAdjacentThreeCursors(t *testing.T) {
+	buf := NewBufferFromString("ccc", "", BTDefault)
+	c1 := makeCursorWithSelection(buf, 1, 0, 0, 0, 1, 0)
+	c2 := makeCursorWithSelection(buf, 2, 0, 1, 0, 2, 0)
+	c3 := makeCursorWithSelection(buf, 3, 0, 2, 0, 3, 0)
+	buf.SetCursors([]*Cursor{c1, c2, c3})
+	buf.UpdateCursors()
+
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		buf.Replace(c.CurSelection[0], c.CurSelection[1], "x")
+		c.ResetSelection()
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xxx" {
+		t.Errorf("Expected 'xxx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 3 {
+		t.Fatalf("Expected 3 cursors after MergeCursors, got %d", buf.NumCursors())
+	}
+	expected := []Loc{{1, 0}, {2, 0}, {3, 0}}
+	for i, want := range expected {
+		if got := buf.GetCursor(i).Loc; got != want {
+			t.Errorf("Expected cursor %d at %v, got %v", i, want, got)
+		}
+	}
+
+	buf.SetCurCursor(0)
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+	if string(buf.Bytes()) != "ccc" {
+		t.Errorf("After undo, expected 'ccc', got '%s'", string(buf.Bytes()))
+	}
+
+	buf.RedoOneEvent()
+	buf.RedoOneEvent()
+	buf.RedoOneEvent()
+	buf.MergeCursors()
+	if string(buf.Bytes()) != "xxx" {
+		t.Errorf("After redo, expected 'xxx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 3 {
+		t.Fatalf("After redo, expected 3 cursors, got %d", buf.NumCursors())
+	}
+	for i, want := range expected {
+		if got := buf.GetCursor(i).Loc; got != want {
+			t.Errorf("After redo, expected cursor %d at %v, got %v", i, want, got)
+		}
+	}
+}
+
+func TestReplaceAdjacentReverseOrder(t *testing.T) {
+	buf := NewBufferFromString("cc", "", BTDefault)
+	c1 := makeCursorWithSelection(buf, 2, 0, 1, 0, 2, 0)
+	c2 := makeCursorWithSelection(buf, 1, 0, 0, 0, 1, 0)
+	buf.SetCursors([]*Cursor{c1, c2})
+	buf.UpdateCursors()
+
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		buf.Replace(c.CurSelection[0], c.CurSelection[1], "xy")
+		c.ResetSelection()
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xyxy" {
+		t.Errorf("Expected 'xyxy', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{4, 0}) {
+		t.Errorf("Expected cursor 0 at {4, 0}, got %v", buf.GetCursor(0).Loc)
+	}
+	if buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("Expected cursor 1 at {2, 0}, got %v", buf.GetCursor(1).Loc)
+	}
+
+	buf.SetCurCursor(0)
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+	if string(buf.Bytes()) != "cc" {
+		t.Errorf("After undo, expected 'cc', got '%s'", string(buf.Bytes()))
+	}
+	if buf.GetCursor(0).CurSelection != ([2]Loc{{1, 0}, {2, 0}}) {
+		t.Errorf("After undo, expected cursor 0 selection [{1,0},{2,0}], got %v", buf.GetCursor(0).CurSelection)
+	}
+	if buf.GetCursor(1).CurSelection != ([2]Loc{{0, 0}, {1, 0}}) {
+		t.Errorf("After undo, expected cursor 1 selection [{0,0},{1,0}], got %v", buf.GetCursor(1).CurSelection)
+	}
+
+	buf.RedoOneEvent()
+	buf.RedoOneEvent()
+	buf.MergeCursors()
+	if string(buf.Bytes()) != "xyxy" {
+		t.Errorf("After redo, expected 'xyxy', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("After redo, expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{4, 0}) || buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("After redo, expected cursors at {4,0} and {2,0}, got %v and %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(1).Loc)
+	}
+}
+
+func TestReplaceAdjacentBackwardSelections(t *testing.T) {
+	buf := NewBufferFromString("cc", "", BTDefault)
+	c1 := makeCursorWithSelection(buf, 0, 0, 0, 0, 1, 0)
+	c2 := makeCursorWithSelection(buf, 1, 0, 1, 0, 2, 0)
+	buf.SetCursors([]*Cursor{c1, c2})
+	buf.UpdateCursors()
+
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		c.ReplaceSelection("x")
+		c.ResetSelection()
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xx" {
+		t.Errorf("Expected 'xx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) || buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("Expected cursors at {1,0} and {2,0}, got %v and %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(1).Loc)
+	}
+
+	buf.SetCurCursor(0)
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+	if string(buf.Bytes()) != "cc" {
+		t.Errorf("After undo, expected 'cc', got '%s'", string(buf.Bytes()))
+	}
+	if buf.GetCursor(0).Loc != (Loc{0, 0}) || buf.GetCursor(1).Loc != (Loc{1, 0}) {
+		t.Errorf("After undo, expected cursors at {0,0} and {1,0}, got %v and %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(1).Loc)
+	}
+}
+
+func TestReplaceAdjacentCrossLine(t *testing.T) {
+	buf := NewBufferFromString("a\nb", "", BTDefault)
+	c1 := makeCursorWithSelection(buf, 0, 1, 0, 0, 0, 1)
+	c2 := makeCursorWithSelection(buf, 1, 1, 0, 1, 1, 1)
+	buf.SetCursors([]*Cursor{c1, c2})
+	buf.UpdateCursors()
+
+	replacements := []string{"X", "Y"}
+	for i, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		c.ReplaceSelection(replacements[i])
+		c.ResetSelection()
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "XY" {
+		t.Errorf("Expected 'XY', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) || buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("Expected cursors at {1,0} and {2,0}, got %v and %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(1).Loc)
+	}
+
+	buf.SetCurCursor(0)
+	buf.UndoOneEvent()
+	buf.UndoOneEvent()
+	if string(buf.Bytes()) != "a\nb" {
+		t.Errorf("After undo, expected 'a\\nb', got %q", string(buf.Bytes()))
+	}
+
+	buf.RedoOneEvent()
+	buf.RedoOneEvent()
+	buf.MergeCursors()
+	if string(buf.Bytes()) != "XY" {
+		t.Errorf("After redo, expected 'XY', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("After redo, expected 2 cursors, got %d", buf.NumCursors())
+	}
+}
+
+func TestReplaceAdjacentVariableLengths(t *testing.T) {
+	tests := []struct {
+		name        string
+		initial     string
+		sels        [][2]Loc
+		replacement string
+		wantText    string
+		wantLocs    []Loc
+	}{
+		{
+			name:        "same length",
+			initial:     "cc",
+			sels:        [][2]Loc{{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}}},
+			replacement: "z",
+			wantText:    "zz",
+			wantLocs:    []Loc{{1, 0}, {2, 0}},
+		},
+		{
+			name:        "longer replacement",
+			initial:     "cc",
+			sels:        [][2]Loc{{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}}},
+			replacement: "abc",
+			wantText:    "abcabc",
+			wantLocs:    []Loc{{3, 0}, {6, 0}},
+		},
+		{
+			name:        "shorter replacement",
+			initial:     "aabb",
+			sels:        [][2]Loc{{{0, 0}, {2, 0}}, {{2, 0}, {4, 0}}},
+			replacement: "x",
+			wantText:    "xx",
+			wantLocs:    []Loc{{1, 0}, {2, 0}},
+		},
+		{
+			name:        "multiline replacement",
+			initial:     "cc",
+			sels:        [][2]Loc{{{0, 0}, {1, 0}}, {{1, 0}, {2, 0}}},
+			replacement: "1\n2",
+			wantText:    "1\n21\n2",
+			wantLocs:    []Loc{{1, 1}, {1, 2}},
+		},
+		{
+			name:        "empty replacement merges identical positions",
+			initial:     "abccde",
+			sels:        [][2]Loc{{{2, 0}, {3, 0}}, {{3, 0}, {4, 0}}},
+			replacement: "",
+			wantText:    "abde",
+			wantLocs:    []Loc{{2, 0}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := NewBufferFromString(tc.initial, "", BTDefault)
+			cursors := make([]*Cursor, len(tc.sels))
+			for i, sel := range tc.sels {
+				cursors[i] = makeCursorWithSelection(buf, sel[1].X, sel[1].Y, sel[0].X, sel[0].Y, sel[1].X, sel[1].Y)
+			}
+			buf.SetCursors(cursors)
+			buf.UpdateCursors()
+
+			for _, c := range buf.GetCursors() {
+				buf.SetCurCursor(c.Num)
+				c.ReplaceSelection(tc.replacement)
+				c.ResetSelection()
+			}
+			buf.MergeCursors()
+
+			if string(buf.Bytes()) != tc.wantText {
+				t.Errorf("Expected %q, got %q", tc.wantText, string(buf.Bytes()))
+			}
+			if buf.NumCursors() != len(tc.wantLocs) {
+				t.Fatalf("Expected %d cursors, got %d", len(tc.wantLocs), buf.NumCursors())
+			}
+			for i, want := range tc.wantLocs {
+				if got := buf.GetCursor(i).Loc; got != want {
+					t.Errorf("Cursor %d: expected %v, got %v", i, want, got)
+				}
+			}
+
+			buf.SetCurCursor(0)
+			for range tc.sels {
+				buf.UndoOneEvent()
+			}
+			if string(buf.Bytes()) != tc.initial {
+				t.Errorf("After undo: expected %q, got %q", tc.initial, string(buf.Bytes()))
+			}
+
+			for range tc.sels {
+				buf.RedoOneEvent()
+			}
+			buf.MergeCursors()
+			if string(buf.Bytes()) != tc.wantText {
+				t.Errorf("After redo: expected %q, got %q", tc.wantText, string(buf.Bytes()))
+			}
+			if buf.NumCursors() != len(tc.wantLocs) {
+				t.Fatalf("After redo: expected %d cursors, got %d", len(tc.wantLocs), buf.NumCursors())
+			}
+		})
+	}
+}
+
+func TestReplaceOverwriteModeAdjacentCursors(t *testing.T) {
+	buf := NewBufferFromString("cc", "", BTDefault)
+	c1 := NewCursor(buf, Loc{0, 0})
+	c2 := NewCursor(buf, Loc{1, 0})
+	buf.SetCursors([]*Cursor{c1, c2})
+	buf.UpdateCursors()
+
+	for _, c := range buf.GetCursors() {
+		buf.SetCurCursor(c.Num)
+		next := c.Loc
+		next.X++
+		buf.Replace(c.Loc, next, "x")
+	}
+	buf.MergeCursors()
+
+	if string(buf.Bytes()) != "xx" {
+		t.Errorf("Expected 'xx', got '%s'", string(buf.Bytes()))
+	}
+	if buf.NumCursors() != 2 {
+		t.Fatalf("Expected 2 cursors, got %d", buf.NumCursors())
+	}
+	if buf.GetCursor(0).Loc != (Loc{1, 0}) || buf.GetCursor(1).Loc != (Loc{2, 0}) {
+		t.Errorf("Expected cursors at {1,0} and {2,0}, got %v and %v",
+			buf.GetCursor(0).Loc, buf.GetCursor(1).Loc)
+	}
+}
+
+func TestReplaceSingleCursorUndoRedo(t *testing.T) {
+	buf := NewBufferFromString("hello world", "", BTDefault)
+	cursor := makeCursorWithSelection(buf, 11, 0, 6, 0, 11, 0)
+	buf.SetCursors([]*Cursor{cursor})
+	buf.UpdateCursors()
+
+	buf.Replace(Loc{6, 0}, Loc{11, 0}, "new\nworld")
+	if string(buf.Bytes()) != "hello new\nworld" {
+		t.Errorf("Expected 'hello new\\nworld', got %q", string(buf.Bytes()))
+	}
+	if cursor.Loc != (Loc{5, 1}) {
+		t.Errorf("Expected cursor at {5, 1}, got %v", cursor.Loc)
+	}
+
+	buf.UndoOneEvent()
+	if string(buf.Bytes()) != "hello world" {
+		t.Errorf("After undo: expected 'hello world', got %q", string(buf.Bytes()))
+	}
+	if cursor.Loc != (Loc{11, 0}) || cursor.CurSelection != ([2]Loc{{6, 0}, {11, 0}}) {
+		t.Errorf("After undo: expected cursor at {11,0} with sel [{6,0},{11,0}], got %v %v",
+			cursor.Loc, cursor.CurSelection)
+	}
+
+	buf.RedoOneEvent()
+	if string(buf.Bytes()) != "hello new\nworld" {
+		t.Errorf("After redo: expected 'hello new\\nworld', got %q", string(buf.Bytes()))
+	}
+	if cursor.Loc != (Loc{5, 1}) {
+		t.Errorf("After redo: expected cursor at {5, 1}, got %v", cursor.Loc)
+	}
+}
+
+func TestUpdateTrailingWsReplaceRevealingWs(t *testing.T) {
+	buf := NewBufferFromString("hello  world", "", BTDefault)
+	cursor := NewCursor(buf, Loc{12, 0})
+	buf.SetCursors([]*Cursor{cursor})
+
+	buf.Replace(Loc{7, 0}, Loc{12, 0}, "  ")
+
+	if cursor.NewTrailingWsY != 0 {
+		t.Errorf("Expected NewTrailingWsY to be 0 (replace revealed trailing ws), got %d", cursor.NewTrailingWsY)
+	}
+}

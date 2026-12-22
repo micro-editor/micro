@@ -185,6 +185,18 @@ func (c *Cursor) DeleteSelection() {
 	}
 }
 
+// ReplaceSelection replaces the currently selected text with the given string
+func (c *Cursor) ReplaceSelection(text string) {
+	if !c.HasSelection() {
+		return
+	}
+	if c.CurSelection[0].GreaterThan(c.CurSelection[1]) {
+		c.buf.Replace(c.CurSelection[1], c.CurSelection[0], text)
+	} else {
+		c.buf.Replace(c.CurSelection[0], c.CurSelection[1], text)
+	}
+}
+
 // Deselect closes the cursor's current selection
 // Start indicates whether the cursor should be placed
 // at the start or end of the selection
