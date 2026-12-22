@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/go-errors/errors"
 	"github.com/micro-editor/micro/v2/internal/action"
@@ -228,6 +229,37 @@ func TestSimpleEdit(t *testing.T) {
 	}
 
 	assert.Equal(t, "firstfoobar\nbase content\n", string(data))
+}
+
+func TestSaveExternallyModified(t *testing.T) {
+	file := createTestFile(t, "base content\n")
+
+	openFile(file)
+
+	b := findBuffer(file)
+	if b == nil {
+		t.Fatalf("Could not find buffer %s", file)
+	}
+
+	if err := os.WriteFile(file, []byte("external change\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	modTime := b.ModTime.Add(time.Minute)
+	if err := os.Chtimes(file, modTime, modTime); err != nil {
+		t.Fatal(err)
+	}
+
+	injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, "external change\n", string(data))
+
+	injectString("y")
+
+	assert.Equal(t, "external change\n", string(b.Bytes()))
 }
 
 func TestMouse(t *testing.T) {
