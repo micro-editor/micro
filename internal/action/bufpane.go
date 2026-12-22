@@ -440,6 +440,10 @@ func (h *BufPane) HandleEvent(event tcell.Event) {
 					h.ReOpen()
 				}
 			})
+			// The event could save the buffer before the user answers
+			Tabs.ResetMouse()
+			h.Bindings().ResetEvents()
+			return
 		} else if reload == "auto" {
 			h.ReOpen()
 		} else if reload == "disabled" {
