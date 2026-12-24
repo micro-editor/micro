@@ -159,6 +159,10 @@ For interfacing with the local system clipboard, the following tools need to be 
 
 Without these tools installed, micro will use an internal clipboard for copy and paste, but it won't be accessible to external applications.
 
+**Copying and pasting over SSH:** The [clipboard guide](runtime/help/copypaste.md)
+explains how to use your local terminal's clipboard shortcuts and when to use
+micro's `terminal` clipboard mode. To open it from micro, run `> help copypaste`.
+
 ### Building from source
 
 If your operating system does not have a binary release, but does run Go, you can build from source.
