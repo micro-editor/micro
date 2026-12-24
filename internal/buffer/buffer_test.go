@@ -321,3 +321,9 @@ func BenchmarkEdit1000000Lines100Cursors(b *testing.B) {
 func BenchmarkEdit1000000Lines1000Cursors(b *testing.B) {
 	benchEdit(b, 1000000, 1000)
 }
+
+func TestIsInfoBuf(t *testing.T) {
+	assert.True(t, (&Buffer{SharedBuffer: &SharedBuffer{Type: BTInfo}}).IsInfoBuf())
+	assert.False(t, (&Buffer{SharedBuffer: &SharedBuffer{Type: BTDefault}}).IsInfoBuf())
+	assert.False(t, (&Buffer{SharedBuffer: &SharedBuffer{Type: BTScratch}}).IsInfoBuf())
+}

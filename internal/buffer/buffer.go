@@ -540,6 +540,14 @@ func (b *Buffer) Fini() {
 	}
 }
 
+// IsInfoBuf reports whether this is the buffer of the info bar, which prompts
+// and messages are typed into. Plugins that edit documents, such as autoclose,
+// must leave it alone: rewriting what the user types into a prompt changes the
+// question they are asking.
+func (b *Buffer) IsInfoBuf() bool {
+	return b.Type == BTInfo
+}
+
 // GetName returns the name that should be displayed in the statusline
 // for this buffer
 func (b *Buffer) GetName() string {

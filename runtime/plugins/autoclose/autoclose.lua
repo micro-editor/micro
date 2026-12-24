@@ -10,6 +10,11 @@ function charAt(str, i)
 end
 
 function onRune(bp, r)
+    -- The info bar is where prompts are typed: a search for a bracket must stay
+    -- the text the user typed, so do not pair brackets there.
+    if bp.Buf:IsInfoBuf() then
+        return true
+    end
     for i = 1, #autoclosePairs do
         if r == charAt(autoclosePairs[i], 2) then
             local curLine = bp.Buf:Line(bp.Cursor.Y)
