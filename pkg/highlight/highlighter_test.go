@@ -1,8 +1,11 @@
 package highlight
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	rt "github.com/micro-editor/micro/v2/runtime"
 )
 
 func testHighlighter(t *testing.T, syntax string) *Highlighter {
@@ -116,6 +119,34 @@ rules:
 		keyword := CharacterCountInString(line[:strings.Index(line, "after")])
 		if got := matches[0][keyword]; got != Groups["statement"] {
 			t.Errorf("%q: group at after = %v, want statement", line, got)
+		}
+	}
+}
+
+func TestPowerShellKeywordCase(t *testing.T) {
+	syntax, err := rt.Asset("syntax/PowerShell.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testHighlighter(t, string(syntax))
+	for _, word := range []string{"if", "IF", "eLsE", "Try", "CatCH"} {
+		if got := h.HighlightString(word)[0][0].String(); got != "statement" {
+			t.Errorf("%q: got %q, want statement", word, got)
+		}
+	}
+	if got := h.HighlightString("BrEaK")[0][0].String(); got != "special" {
+		t.Errorf("BrEaK: got %q, want special", got)
+	}
+	if !reflect.DeepEqual(h.HighlightString("a -EQ b"), h.HighlightString("a -eq b")) {
+		t.Error("-EQ and -eq should have identical highlighting")
+	}
+
+	// More specific rules must still win over a keyword inside a name.
+	for _, line := range []string{"$IF", "$Try", "$if", "Get-Process", "Exit-PSSession", "class Try", "[IF]", "'Try'", "# IF", "IfOnly"} {
+		for _, group := range h.HighlightString(line)[0] {
+			if group == Groups["statement"] || group == Groups["special"] {
+				t.Errorf("%q: unexpected %s", line, group)
+			}
 		}
 	}
 }

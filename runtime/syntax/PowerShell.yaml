@@ -50,6 +50,14 @@ rules:
     # - type.keyword:            # If you want a special highlight for keywords like 'private'
     # - type.storage:            # Storage Types (int, uint, string, etc.)
 
+    # Keywords
+    - statement: "(?i)\\b(alias|as|begin|break|catch|continue|data|default|define|do|dynamicparam)\\b"
+    - statement: "(?i)\\b(else|elseif|end|exit|finally|for|foreach|foreach-object|from|if|in|inlinescript)\\b"
+    - statement: "(?i)\\b(parallel|param|process|return|switch|throw|trap|try|until|using|var|where|where-object|while)\\b"
+
+    # Special Keywords
+    - special: "(?i)\\b(break|continue|exit)\\b"
+
     # Class
     - identifier.class: "class +[A-Za-z0-9]+ *((:) +[A-Za-z0-9.]+)?"
     - identifier.class: "(function)(?:([[:space:]][A-Za-z0-9]+[[:space:]]*))"
@@ -67,19 +75,11 @@ rules:
     # Expression and types
     - type: "\\[\\b([A-Za-z]+|[A-Za-z]+[0-9]+)\\b\\]"
 
-    # Keywords
-    - statement: "\\b(alias|as|begin|break|catch|continue|data|default|define|do|dynamicparam)\\b"
-    - statement: "\\b(else|elseif|end|exit|finally|for|foreach|foreach-object|from|if|in|inlinescript)\\b"
-    - statement: "\\b(parallel|param|process|return|switch|throw|trap|try|until|using|var|where|where-object|while)\\b"
-
-    # Special Keywords
-    - special: "\\b(break|continue|exit)\\b"
-
     - symbol.brackets: "(\\{|\\})"
     - symbol.brackets: "(\\(|\\))"
     - symbol.brackets: "(\\[|\\])"
     - symbol.operator: "[\\-+/*=<>?:!~%&|]"
-    - symbol.operator: "[[:space:]][-](ne|eq|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|is|isnot)[[:space:]]"
+    - symbol.operator: "(?i)[[:space:]][-](ne|eq|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|is|isnot)[[:space:]]"
 
     # Constants
     - constant.bool: "\\b\\$(true|false|null)\\b"
