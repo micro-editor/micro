@@ -1,0 +1,29 @@
+filetype: decksh
+
+detect:
+    filename: '\.dsh$'
+
+rules:
+    - statement: '\b(deck|edeck|slide|eslide|canvas|ruler|include|import|def|edef|func|for|efor|if|else|eif|data|edata|grid|dump)\b'
+    - statement: '\b(text|btext|ctext|etext|rtext|arctext|textblock|textblockfile|textfile|textcode|para|epara|image|cimage)\b'
+    - statement: '\b(list|blist|clist|nlist|li|elist|legend)\b'
+    - statement: '\b(rect|rrect|square|circle|acircle|ellipse|polygon|polyline|pill|star|line|dline|hline|vline|arc|curve)\b'
+    - statement: '\b(arrow|[lrud]carrow|[lrud]brace|[lrud]bracket)\b'
+    - statement: '\b(dchart|barchart|hbarchart|wbarchart|scatterchart|linechart|areachart|dotchart|slopechart|fanchart|pmap|pie|donut|pgrid|waffle)\b'
+    - statement: '\bgeo(bound|canvas|region|border|label|loc|mark|path|pathfile|arc|image)\b'
+    - identifier: '\b(area|cosine|sine|tangent|sqrt|polar|polarx|polary|random|vmap|format|substr)\b'
+    - symbol.operator: '[-+*/=<>!]|\b(eq|ne|lt|gt|le|ge|bt)\b'
+    - constant.number: '\b[0-9]+(\.[0-9]+)?\b'
+
+    - constant.string:
+        start: '"'
+        end: '"'
+        skip: '\\.'
+        rules:
+            - constant.specialChar: '\\.'
+
+    - comment:
+        start: '^#|//'
+        end: '$'
+        rules:
+            - todo: '\b(TODO|FIXME|XXX)\b'
