@@ -1,6 +1,7 @@
 package buffer
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"github.com/micro-editor/micro/v2/internal/config"
 	"github.com/micro-editor/micro/v2/internal/screen"
 	"github.com/micro-editor/micro/v2/internal/util"
+	"golang.org/x/text/transform"
 )
 
 const BackupMsg = `A backup was detected for:
@@ -168,7 +170,8 @@ func (b *SharedBuffer) ApplyBackup(fsize int64) (bool, bool) {
 
 				if choice%3 == 0 {
 					// recover
-					b.LineArray = NewLineArray(uint64(fsize), FFAuto, backup)
+					reader := bufio.NewReader(transform.NewReader(backup, b.encoding.NewDecoder()))
+					b.LineArray = NewLineArray(uint64(fsize), FFAuto, reader)
 					b.setModified()
 					return true, true
 				} else if choice%3 == 1 {
