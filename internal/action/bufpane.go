@@ -456,7 +456,11 @@ func (h *BufPane) HandleEvent(event tcell.Event) {
 		}
 		h.DoKeyEvent(re)
 	case *tcell.EventPaste:
-		h.paste(e.Text())
+		for _, c := range h.Buf.GetCursors() {
+			h.Buf.SetCurCursor(c.Num)
+			h.Cursor = c
+			h.paste(e.Text())
+		}
 		h.Relocate()
 	case *tcell.EventKey:
 		ke := keyEvent(e)

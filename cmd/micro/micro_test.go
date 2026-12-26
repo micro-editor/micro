@@ -330,7 +330,23 @@ func TestSearchAndReplace(t *testing.T) {
 }
 
 func TestMultiCursor(t *testing.T) {
-	// TODO
+	b := buffer.NewBufferFromString("  a\n    b", "", buffer.BTScratch)
+	action.MainTab().CurPane().OpenBuffer(b)
+
+	injectKey(tcell.KeyDown, 0, tcell.ModAlt|tcell.ModShift)
+	injectKey(tcell.KeyEnd, 0, tcell.ModNone)
+	assert.Equal(t, 2, b.NumCursors())
+
+	// A bracketed paste should use the indentation at each cursor.
+	sim.PostEventWait(tcell.NewEventPaste("x\ny", ""))
+	handleEvent()
+	assert.Equal(t, "  ax\n  y\n    bx\n    y", string(b.Bytes()))
+
+	// Replace the last character at both cursors.
+	injectKey(tcell.KeyLeft, 0, tcell.ModShift)
+	sim.PostEventWait(tcell.NewEventPaste("z", ""))
+	handleEvent()
+	assert.Equal(t, "  ax\n  z\n    bx\n    z", string(b.Bytes()))
 }
 
 func TestSettingsPersistence(t *testing.T) {
