@@ -206,12 +206,16 @@ func Abs(n int) int {
 // StringWidth returns the visual width of a byte array indexed from 0 to n (rune index)
 // with a given tabsize
 func StringWidth(b []byte, n, tabsize int) int {
-	if n <= 0 {
-		return 0
-	}
-	i := 0
 	width := 0
-	for len(b) > 0 {
+	for i := 0; i < n && len(b) > 0; i++ {
+		// One printable ASCII byte occupies one cell. If the next byte
+		// could start a combining mark, decode the whole character instead.
+		if b[0] >= ' ' && b[0] <= '~' && (len(b) == 1 || b[1] < utf8.RuneSelf) {
+			width++
+			b = b[1:]
+			continue
+		}
+
 		r, _, size := DecodeCharacter(b)
 		b = b[size:]
 
@@ -221,12 +225,6 @@ func StringWidth(b []byte, n, tabsize int) int {
 			width += ts
 		default:
 			width += runewidth.RuneWidth(r)
-		}
-
-		i++
-
-		if i == n {
-			return width
 		}
 	}
 	return width
