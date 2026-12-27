@@ -63,6 +63,10 @@ You can also bind keys while in micro by using the `> bind key action` command,
 but the bindings you make with the command won't be saved to the
 `bindings.json` file.
 
+To see which action is currently bound to a key without changing it, use the
+`> showkey key` command. For example, `> showkey Ctrl-c` displays `Copy`. This
+is useful before rebinding a key; see `> help commands` for more details.
+
 For more information about keybindings, like which keys can be bound, and what
 actions are available, see the `keybindings` help topic (`> help keybindings`).
 
