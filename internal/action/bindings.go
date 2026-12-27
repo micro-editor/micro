@@ -261,6 +261,16 @@ func eventsEqual(e1 Event, e2 Event) bool {
 	return e1 == e2
 }
 
+// The same event can be spelled differently in bindings.json, defaults and commands.
+func bindingKey[T any](bindings map[string]T, key Event) (string, bool) {
+	for name := range bindings {
+		if event, err := findEvent(name); err == nil && eventsEqual(event, key) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
 // TryBindKeyPlug tries to bind a key for the plugin without writing to bindings.json.
 // This operation can be rejected by lockbindings to prevent unexpected actions by the user.
 func TryBindKeyPlug(k, v string, overwrite bool) (bool, error) {
@@ -294,18 +304,7 @@ func TryBindKey(k, v string, overwrite bool, writeToFile bool) (bool, error) {
 			return false, err
 		}
 
-		found := false
-		var ev string
-		for ev = range parsed {
-			if e, err := findEvent(ev); err == nil {
-				if eventsEqual(e, key) {
-					found = true
-					break
-				}
-			}
-		}
-
-		if found {
+		if ev, found := bindingKey(parsed, key); found {
 			if overwrite {
 				parsed[ev] = v
 			} else {
@@ -329,7 +328,7 @@ func TryBindKey(k, v string, overwrite bool, writeToFile bool) (bool, error) {
 	return false, e
 }
 
-// UnbindKey removes the binding for a key from the bindings.json file
+// UnbindKey removes a custom binding and restores the default for the same event, if any.
 func UnbindKey(k string) error {
 	var e error
 	var parsed map[string]any
@@ -352,13 +351,8 @@ func UnbindKey(k string) error {
 			return err
 		}
 
-		for ev := range parsed {
-			if e, err := findEvent(ev); err == nil {
-				if eventsEqual(e, key) {
-					delete(parsed, ev)
-					break
-				}
-			}
+		if ev, found := bindingKey(parsed, key); found {
+			delete(parsed, ev)
 		}
 
 		if strings.HasPrefix(k, "\x1b") {
@@ -366,8 +360,8 @@ func UnbindKey(k string) error {
 		}
 
 		defaults := DefaultBindings("buffer")
-		if a, ok := defaults[k]; ok {
-			BindKey(k, a, Binder["buffer"])
+		if ev, found := bindingKey(defaults, key); found {
+			BindKey(ev, defaults[ev], Binder["buffer"])
 		} else if _, ok := config.Bindings["buffer"][k]; ok {
 			BufUnmap(key)
 			delete(config.Bindings["buffer"], k)
