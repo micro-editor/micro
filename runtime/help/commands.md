@@ -21,6 +21,10 @@ quotes here but these are not necessary when entering the command in micro.
    This command will modify `bindings.json` and overwrite any bindings to
    `key` that already exist.
 
+* `unbind 'key'`: removes a custom binding from `bindings.json` and restores
+   the default action if the key has one. Equivalent spellings such as
+   `Ctrl-D` and `Ctrl-d` refer to the same key.
+
 * `help ['topic'] ['flags']`: opens the corresponding help topics.
    If no topic is provided opens the default help screen. If multiple topics are
    provided (separated via ` `) they are opened all as splits.
