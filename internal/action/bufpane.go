@@ -228,6 +228,8 @@ type BufPane struct {
 	// This is useful for detecting double and triple clicks
 	lastClickTime time.Time
 	lastLoc       buffer.Loc
+	// The screen column of the last click
+	lastClickX int
 
 	// freshClip returns true if one or more lines have been cut to the clipboard
 	// and have never been pasted yet.

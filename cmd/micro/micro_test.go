@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-errors/errors"
 	"github.com/micro-editor/micro/v2/internal/action"
 	"github.com/micro-editor/micro/v2/internal/buffer"
 	"github.com/micro-editor/micro/v2/internal/config"
+	"github.com/micro-editor/micro/v2/internal/display"
 	"github.com/micro-editor/micro/v2/internal/screen"
 	"github.com/micro-editor/micro/v2/internal/util"
 	"github.com/micro-editor/tcell/v2"
@@ -273,6 +275,43 @@ func TestMouse(t *testing.T) {
 	}
 
 	assert.Equal(t, "firstline\nsecondline\nbase content\n", string(data))
+}
+
+func TestTripleClickCutOffWord(t *testing.T) {
+	line := strings.Repeat("abcdefghi ", 25)
+
+	tests := []struct {
+		name   string
+		column func(view display.View) int
+	}{
+		{"left edge", func(view display.View) int { return view.X + 1 }},
+		{"right edge", func(view display.View) int { return view.X + view.Width - 2 }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			openFile(createTestFile(t, line+"\n"+line+"\n"))
+
+			// scroll horizontally, so that words are cut off at both edges
+			pane := action.MainTab().CurPane()
+			pane.GotoLoc(buffer.Loc{X: 103, Y: 0})
+			startCol := pane.BufView().StartCol
+
+			x := test.column(pane.BufView())
+			click := func() {
+				injectMouse(x, 0, tcell.Button1, tcell.ModNone)
+				injectMouse(x, 0, tcell.ButtonNone, tcell.ModNone)
+			}
+
+			click()
+			click()
+			assert.Equal(t, "abcdefghi", string(pane.Cursor.GetSelection()))
+			assert.NotEqual(t, startCol, pane.BufView().StartCol)
+
+			click()
+			assert.Equal(t, line+"\n", string(pane.Cursor.GetSelection()))
+		})
+	}
 }
 
 var srTestStart = `foo
