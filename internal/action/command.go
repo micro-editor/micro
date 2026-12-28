@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -262,10 +263,19 @@ func (h *BufPane) CdCmd(args []string) {
 			InfoBar.Error(err)
 			return
 		}
+		oldDir, _ := os.Getwd()
+		if runtime.GOOS != "windows" {
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(oldDir, path)
+			}
+		}
 		err = os.Chdir(path)
 		if err != nil {
 			InfoBar.Error(err)
 			return
+		}
+		if runtime.GOOS != "windows" {
+			os.Setenv("PWD", path)
 		}
 		wd, _ := os.Getwd()
 		for _, b := range buffer.OpenBuffers {
