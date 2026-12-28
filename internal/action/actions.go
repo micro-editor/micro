@@ -72,7 +72,11 @@ func (h *BufPane) MousePress(e *tcell.EventMouse) bool {
 		h.Cursor = h.Buf.GetActiveCursor()
 		h.Cursor.Loc = mouseLoc
 	}
-	if time.Since(h.lastClickTime)/time.Millisecond < config.DoubleClickThreshold && (mouseLoc.X == h.lastLoc.X && mouseLoc.Y == h.lastLoc.Y) {
+	// A double click may scroll the view horizontally to show the selected word,
+	// so the third click may hit another column of the same line
+	sameLoc := mouseLoc == h.lastLoc ||
+		h.DoubleClick && mouseLoc.Y == h.lastLoc.Y && mx == h.lastClickX
+	if time.Since(h.lastClickTime)/time.Millisecond < config.DoubleClickThreshold && sameLoc {
 		if h.DoubleClick {
 			// Triple click
 			h.lastClickTime = time.Now()
@@ -104,6 +108,7 @@ func (h *BufPane) MousePress(e *tcell.EventMouse) bool {
 
 	h.Cursor.StoreVisualX()
 	h.lastLoc = mouseLoc
+	h.lastClickX = mx
 	h.Relocate()
 	return true
 }
