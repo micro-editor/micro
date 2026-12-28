@@ -627,17 +627,22 @@ func (h *BufPane) DoRuneInsert(r rune) {
 		if !h.PluginCB("preRune", string(r)) {
 			continue
 		}
-		if c.HasSelection() {
-			c.DeleteSelection()
-			c.ResetSelection()
+		start, end := c.Loc, c.Loc
+		hasSelection := c.HasSelection()
+		if hasSelection {
+			start, end = c.CurSelection[0], c.CurSelection[1]
+			if start.GreaterThan(end) {
+				start, end = end, start
+			}
 		}
-
 		if h.Buf.OverwriteMode {
-			next := c.Loc
-			next.X++
-			h.Buf.Replace(c.Loc, next, string(r))
-		} else {
-			h.Buf.Insert(c.Loc, string(r))
+			end.X++
+		}
+		h.Buf.Replace(start, end, string(r))
+		if hasSelection {
+			// the cursor may have been outside of its selection
+			c.GotoLoc(c.CurSelection[0])
+			c.ResetSelection()
 		}
 		if recordingMacro {
 			curmacro = append(curmacro, r)

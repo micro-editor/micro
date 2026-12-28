@@ -333,6 +333,73 @@ func TestMultiCursor(t *testing.T) {
 	// TODO
 }
 
+func TestTypeOverAdjacentSelections(t *testing.T) {
+	tests := []struct {
+		name      string
+		overwrite bool
+		expected  string
+	}{
+		{"insert mode", false, "xx--"},
+		// the character after a selection is overwritten as well
+		{"overwrite mode", true, "xx-"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			openFile(createTestFile(t, "foobar--"))
+			buf := action.MainTab().CurPane().Buf
+
+			first := buf.GetActiveCursor()
+			first.GotoLoc(buffer.Loc{X: 3, Y: 0})
+			first.SetSelectionEnd(buffer.Loc{X: 3, Y: 0})
+			second := buffer.NewCursor(buf, buffer.Loc{X: 6, Y: 0})
+			second.SetSelectionStart(buffer.Loc{X: 3, Y: 0})
+			second.SetSelectionEnd(buffer.Loc{X: 6, Y: 0})
+			buf.AddCursor(second)
+
+			buf.OverwriteMode = test.overwrite
+			injectString("x")
+			buf.OverwriteMode = false
+
+			assert.Equal(t, test.expected, string(buf.Bytes()))
+			assert.Equal(t, 2, buf.NumCursors())
+
+			buf.ClearCursors()
+			assert.NoError(t, buf.Save())
+		})
+	}
+}
+
+func TestReplaceSelectionAwayFromCursor(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(pane *action.BufPane)
+	}{
+		{"type", func(pane *action.BufPane) { injectString("x") }},
+		{"paste", func(pane *action.BufPane) { pane.HandleEvent(tcell.NewEventPaste("x", "")) }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			openFile(createTestFile(t, "foo (a) bar"))
+			pane := action.MainTab().CurPane()
+
+			// jumping to the matching brace keeps the selection
+			pane.Cursor.GotoLoc(buffer.Loc{X: 4, Y: 0})
+			pane.Cursor.SetSelectionStart(buffer.Loc{X: 4, Y: 0})
+			pane.Cursor.SetSelectionEnd(buffer.Loc{X: 5, Y: 0})
+			pane.JumpToMatchingBrace()
+
+			test.edit(pane)
+
+			assert.Equal(t, "foo xa) bar", string(pane.Buf.Bytes()))
+			assert.Equal(t, buffer.Loc{X: 5, Y: 0}, pane.Cursor.Loc)
+
+			assert.NoError(t, pane.Buf.Save())
+		})
+	}
+}
+
 func TestSettingsPersistence(t *testing.T) {
 	// TODO
 }
