@@ -35,6 +35,8 @@ require (
 
 replace github.com/kballard/go-shellquote => github.com/micro-editor/go-shellquote v0.0.0-20250101105543-feb6c39314f5
 
+replace github.com/zyedidia/clipper => github.com/micro-editor/clipper v0.1.2
+
 replace layeh.com/gopher-luar v1.0.11 => github.com/layeh/gopher-luar v1.0.11
 
 go 1.19
