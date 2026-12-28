@@ -133,6 +133,11 @@
             "type": "string",
             "default": "unknown"
         },
+        "gutterchars": {
+            "description": "Gutter chars for lines with a message\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "default": ">>"
+        },
         "hlsearch": {
             "description": "Whether to highlight all instances of a searched text after a successful search\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
