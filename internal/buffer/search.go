@@ -61,7 +61,8 @@ func findLineParams(b *Buffer, start, end Loc, i int, r *regexp.Regexp) ([]byte,
 	return l, charpos, padMode, r
 }
 
-func (b *Buffer) findDown(r *regexp.Regexp, start, end Loc) ([2]Loc, bool) {
+// FindDown returns the first match in the given range without wrapping.
+func (b *Buffer) FindDown(r *regexp.Regexp, start, end Loc) ([2]Loc, bool) {
 	lastcn := util.CharacterCount(b.LineBytes(b.LinesNum() - 1))
 	if start.Y > b.LinesNum()-1 {
 		start.X = lastcn - 1
@@ -131,7 +132,7 @@ func (b *Buffer) findAll(r *regexp.Regexp, start, end Loc) [][2]Loc {
 	var matches [][2]Loc
 	loc := start
 	for {
-		match, found := b.findDown(r, loc, end)
+		match, found := b.FindDown(r, loc, end)
 		if !found {
 			break
 		}
@@ -176,9 +177,9 @@ func (b *Buffer) FindNext(s string, start, end, from Loc, down bool, useRegex bo
 	var found bool
 	var l [2]Loc
 	if down {
-		l, found = b.findDown(r, from, end)
+		l, found = b.FindDown(r, from, end)
 		if !found {
-			l, found = b.findDown(r, start, end)
+			l, found = b.FindDown(r, start, end)
 		}
 	} else {
 		l, found = b.findUp(r, from, start)

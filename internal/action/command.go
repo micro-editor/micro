@@ -1040,40 +1040,42 @@ func (h *BufPane) ReplaceCmd(args []string) {
 	if selection {
 		start = h.Cursor.CurSelection[0]
 		end = h.Cursor.CurSelection[1]
-		searchLoc = start // otherwise me might start at the end
+		if start.GreaterThan(end) {
+			start, end = end, start
+		}
+		searchLoc = start
 	}
 	if all {
 		nreplaced, _ = h.Buf.ReplaceRegex(start, end, regex, replace, !noRegex)
-	} else {
-		inRange := func(l buffer.Loc) bool {
-			return l.GreaterEqual(start) && l.LessEqual(end)
-		}
-
-		lastMatchEnd := buffer.Loc{-1, -1}
+	} else if search != "" {
+		// Search to the end first, then visit only the part before the
+		// first match. Skipped matches and replacement text can still match.
+		wrapEnd := end
+		wrapped := false
+		lastMatchEnd := buffer.Loc{X: -1, Y: -1}
 		var doReplacement func()
 		doReplacement = func() {
-			locs, found, err := h.Buf.FindNext(search, start, end, searchLoc, true, true)
-			if err != nil {
-				InfoBar.Error(err)
-				return
+			locs, found := h.Buf.FindDown(regex, searchLoc, end)
+			if found && lastMatchEnd == locs[1] {
+				// Skip an empty match right after the previous match.
+				found = false
+				if searchLoc != end {
+					searchLoc = searchLoc.Move(1, h.Buf)
+					locs, found = h.Buf.FindDown(regex, searchLoc, end)
+				}
 			}
-			if !found || !inRange(locs[0]) || !inRange(locs[1]) {
+			if !found && !wrapped && wrapEnd != start && searchLoc != start {
+				wrapped = true
+				searchLoc, end = start, wrapEnd
+				locs, found = h.Buf.FindDown(regex, searchLoc, end)
+			}
+			if !found || (wrapped && locs[0] == end) {
 				h.Cursor.ResetSelection()
 				h.Buf.RelocateCursors()
-
 				return
 			}
-
-			if lastMatchEnd == locs[1] {
-				// skip empty match right after previous match
-				if searchLoc == end {
-					searchLoc = start
-					lastMatchEnd = buffer.Loc{-1, -1}
-				} else {
-					searchLoc = searchLoc.Move(1, h.Buf)
-				}
-				doReplacement()
-				return
+			if lastMatchEnd.Y < 0 {
+				wrapEnd = locs[0]
 			}
 
 			h.Cursor.SetSelectionStart(locs[0])
