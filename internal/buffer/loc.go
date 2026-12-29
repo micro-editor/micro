@@ -134,16 +134,17 @@ func (l Loc) Move(n int, buf *Buffer) Loc {
 	return l.MoveLA(n, buf.LineArray)
 }
 
-// ByteOffset converts an x, y position into a byte offset in the buffer
+// ByteOffset returns the byte offset of pos in buf.Bytes().
 func ByteOffset(pos Loc, buf *Buffer) int {
-	x, y := pos.X, pos.Y
-	loc := 0
-	for i := 0; i < y; i++ {
-		// + 1 for the newline
-		loc += len(buf.Line(i)) + 1
+	newlineLen := 1
+	if buf.Endings == FFDos {
+		newlineLen = 2
 	}
-	loc += len(buf.Line(y)[:x])
-	return loc
+	offset := 0
+	for i := 0; i < pos.Y; i++ {
+		offset += len(buf.LineBytes(i)) + newlineLen
+	}
+	return offset + runeToByteIndex(pos.X, buf.LineBytes(pos.Y))
 }
 
 // clamps a loc within a buffer
