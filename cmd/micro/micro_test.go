@@ -329,6 +329,54 @@ func TestSearchAndReplace(t *testing.T) {
 	assert.Equal(t, srTest3, string(data))
 }
 
+func TestInteractiveReplaceStopsAfterOnePass(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, command, answers, want string
+		anchor, cursor                      int
+	}{
+		{"skip all", "foo foo", "replace foo bar", "nn", "foo foo", 0, 0},
+		{"replacement still matches", "foo foo", "replace foo foobar", "yn", "foobar foo", 0, 0},
+		{"wrap once", "foo foo", "replace foo bar", "yn", "foo bar", 1, 1},
+		{"grow after wrap", "foo foo foo", "replace foo foobar", "nyy", "foobar foobar foo", 8, 8},
+		{"wrap immediately", "foo", "replace foo bar", "n", "foo", 3, 3},
+		{"empty matches", "foo\nbar", "replace $ !", "nn", "foo\nbar", 0, 0},
+		{"line ends", "foo\nbar", "replace $ !", "yy", "foo!\nbar!", 0, 0},
+		{"capture across rows", "a1\na2", "replace '(a)([0-9])' '$2$1'", "ny", "a1\n2a", 0, 0},
+		{"all flag", "foo foo", "replace foo foobar -a", "", "foobar foobar", 0, 0},
+		{"backward selection", "foo foo foo", "replace foo bar", "ny", "foo bar foo", 7, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := createTestFile(t, tc.input)
+			openFile(file)
+			buf := findBuffer(file)
+			if buf == nil {
+				t.Fatalf("Could not find buffer %s", file)
+			}
+			defer injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+			cursor := buf.GetActiveCursor()
+			cursor.GotoLoc(buffer.Loc{X: tc.cursor})
+			if tc.anchor != tc.cursor {
+				cursor.SetSelectionStart(buffer.Loc{X: tc.anchor})
+				cursor.SetSelectionEnd(cursor.Loc)
+			}
+			injectKey(tcell.KeyCtrlE, rune(tcell.KeyCtrlE), tcell.ModCtrl)
+			injectString(tc.command)
+			injectKey(tcell.KeyEnter, rune(tcell.KeyEnter), tcell.ModNone)
+			for _, answer := range tc.answers {
+				if !action.InfoBar.HasYN {
+					t.Fatal("stopped before visiting every match")
+				}
+				injectKey(tcell.KeyRune, answer, tcell.ModNone)
+			}
+			if action.InfoBar.HasYN {
+				injectKey(tcell.KeyEscape, 0, tcell.ModNone)
+				t.Error("prompted for an already visited match")
+			}
+			assert.Equal(t, tc.want, string(buf.Bytes()))
+		})
+	}
+}
+
 func TestMultiCursor(t *testing.T) {
 	// TODO
 }
