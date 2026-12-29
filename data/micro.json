@@ -5,15 +5,28 @@
     "description": "A micro editor config schema",
     "type": "object",
     "properties": {
+        "autoclose": {
+            "description": "Whether to enable the built-in plugin that closes brackets and quotes\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
         "autoindent": {
             "description": "Whether to use the same indentation as a previous line\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
             "default": true
         },
         "autosave": {
-            "description": "A delay between automatic saves\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
-            "type": "integer",
-            "minimum": 0,
+            "description": "A delay in seconds between automatic saves, `0` to turn them off\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "anyOf": [
+                {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                {
+                    "$comment": "UNDOCUMENTED. micro reads `true` as `8` and `false` as `0`.",
+                    "type": "boolean"
+                }
+            ],
             "default": 0
         },
         "autosu": {
@@ -53,9 +66,10 @@
             "default": 0
         },
         "colorscheme": {
-            "description": "A color scheme\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "description": "A color scheme, built-in or from the `colorschemes` directory in the configuration directory\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "string",
-            "enum": [
+            "default": "default",
+            "examples": [
                 "atom-dark",
                 "bubblegum",
                 "cmc-16",
@@ -81,11 +95,26 @@
                 "sunny-day",
                 "twilight",
                 "zenburn"
-            ],
-            "default": "default"
+            ]
+        },
+        "comment": {
+            "description": "Whether to enable the built-in plugin that comments lines out\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
         },
         "cursorline": {
             "description": "Whether to highlight a line with a cursor with a different color\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
+        "detectlimit": {
+            "description": "A number of lines at the start of a file to look at to find its type, `0` for all lines\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "integer",
+            "minimum": 0,
+            "default": 100
+        },
+        "diff": {
+            "description": "Whether to enable the built-in plugin that shows changes since the last Git commit in the diff gutter\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
             "default": true
         },
@@ -114,6 +143,11 @@
             "type": "boolean",
             "default": true
         },
+        "fakecursor": {
+            "description": "Whether to draw the cursor with terminal colors instead of using the cursor of the terminal\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": false
+        },
         "fastdirty": {
             "description": "Whether to use a fast algorithm to determine whether a file is changed\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
@@ -133,8 +167,32 @@
             "type": "string",
             "default": "unknown"
         },
+        "ftoptions": {
+            "description": "Whether to enable the built-in plugin that changes some defaults depending on the file type\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
+        "helpsplit": {
+            "description": "A split type for the `help` command\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "enum": [
+                "hsplit",
+                "vsplit"
+            ],
+            "default": "hsplit"
+        },
         "hlsearch": {
             "description": "Whether to highlight all instances of a searched text after a successful search\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": false
+        },
+        "hltaberrors": {
+            "description": "Whether to highlight tabs where spaces are expected and spaces where tabs are expected\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": false
+        },
+        "hltrailingws": {
+            "description": "Whether to highlight trailing whitespaces\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
             "default": false
         },
@@ -159,6 +217,11 @@
             "type": "boolean",
             "default": true
         },
+        "initlua": {
+            "description": "Whether to run `init.lua` from the configuration directory\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
         "keepautoindent": {
             "description": "Whether add a whitespace while using autoindent\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
@@ -169,8 +232,28 @@
             "type": "boolean",
             "default": false
         },
+        "linter": {
+            "description": "Whether to enable the built-in plugin that runs linters\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
+        "literate": {
+            "description": "Whether to enable the built-in plugin that highlights the syntax of Literate files\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
+        "lockbindings": {
+            "description": "Whether to prevent plugins and Lua scripts from binding keys\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": false
+        },
         "matchbrace": {
             "description": "Whether to show matching braces\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
+        "matchbraceleft": {
+            "description": "Whether to also match the brace to the left of the cursor\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
             "default": true
         },
@@ -193,6 +276,22 @@
             "type": "boolean",
             "default": true
         },
+        "multiopen": {
+            "description": "A layout for several files opened at startup\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "enum": [
+                "tab",
+                "hsplit",
+                "vsplit"
+            ],
+            "default": "tab"
+        },
+        "pageoverlap": {
+            "description": "A number of lines to keep in view when paging up or down\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "integer",
+            "minimum": 0,
+            "default": 2
+        },
         "paste": {
             "description": "Whether to treat characters sent from the terminal in a single chunk as a paste event\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
@@ -209,9 +308,16 @@
             "default": false
         },
         "pluginchannels": {
-            "description": "A file with list of plugin channels\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
-            "type": "string",
-            "default": "https://raw.githubusercontent.com/micro-editor/plugin-channel/master/channel.json"
+            "description": "Plugin channels\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+                "description": "A URL of a JSON file with a list of plugin repositories\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+                "type": "string"
+            },
+            "default": [
+                "https://raw.githubusercontent.com/micro-editor/plugin-channel/master/channel.json"
+            ]
         },
         "pluginrepos": {
             "description": "Plugin repositories\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
@@ -243,6 +349,16 @@
             "type": "boolean",
             "default": false
         },
+        "reload": {
+            "description": "What to do when an opened file has changed on disk\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "enum": [
+                "prompt",
+                "auto",
+                "disabled"
+            ],
+            "default": "prompt"
+        },
         "savecursor": {
             "description": "Whether to save cursor position in files\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
@@ -259,9 +375,14 @@
             "default": false
         },
         "scrollbar": {
-            "description": "Whether to save undo after closing file\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "description": "Whether to display a scroll bar\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
             "default": false
+        },
+        "scrollbarchar": {
+            "description": "A character to draw the scroll bar with\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "default": "|"
         },
         "scrollmargin": {
             "description": "A margin at which a view starts scrolling when a cursor approaches an edge of a view\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
@@ -272,6 +393,14 @@
             "description": "Line count to scroll for one scroll event\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "integer",
             "default": 2
+        },
+        "showchars": {
+            "description": "Characters to show in place of invisible characters\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "default": "",
+            "examples": [
+                "tab=>,space=.,itab=|>,ispace=|"
+            ]
         },
         "smartpaste": {
             "description": "Whether to add a leading whitespace while pasting multiple lines\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
@@ -293,10 +422,15 @@
             "type": "boolean",
             "default": true
         },
+        "status": {
+            "description": "Whether to enable the built-in plugin that adds Git information to the status line\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "boolean",
+            "default": true
+        },
         "statusformatl": {
             "description": "Format string of left-justified part of the statusline\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "string",
-            "default": "$(filename) $(modified)($(line),$(col)) $(status.paste)| ft:$(opt:filetype) | $(opt:fileformat) | $(opt:encoding)"
+            "default": "$(filename) $(modified)$(overwrite)($(line),$(col)) $(status.paste)| ft:$(opt:filetype) | $(opt:fileformat) | $(opt:encoding)"
         },
         "statusformatr": {
             "description": "Format string of right-justified part of the statusline\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
@@ -352,6 +486,16 @@
             "type": "boolean",
             "default": false
         },
+        "truecolor": {
+            "description": "Whether to use true colors (24-bit colors), `auto` to use them if the terminal supports them\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "type": "string",
+            "enum": [
+                "auto",
+                "on",
+                "off"
+            ],
+            "default": "auto"
+        },
         "useprimary": {
             "description": "Whether to use primary clipboard to copy selections in the background\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
             "type": "boolean",
@@ -368,5 +512,30 @@
             "default": false
         }
     },
-    "additionalProperties": false
+    "additionalProperties": {
+        "description": "An option of a plugin, or options for files that match the name as a pattern\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+        "anyOf": [
+            {
+                "$ref": "#"
+            },
+            {
+                "type": "array"
+            },
+            {
+                "type": "boolean"
+            },
+            {
+                "type": "number"
+            },
+            {
+                "type": "string"
+            }
+        ]
+    },
+    "patternProperties": {
+        "^(ft|glob):": {
+            "description": "Options for files of a type (`ft:go`) or for files that match a pattern (`glob:*.go`)\nhttps://github.com/micro-editor/micro/blob/master/runtime/help/options.md#options",
+            "$ref": "#"
+        }
+    }
 }
