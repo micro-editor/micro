@@ -26,6 +26,14 @@ func init() {
 	config.GlobalSettings["fastdirty"] = true
 }
 
+func TestByteOffset(t *testing.T) {
+	const prefix = "a\r\n中e\u0301"
+	b := NewBufferFromString(prefix+"!", "", BTDefault)
+	defer b.Close()
+
+	assert.Equal(t, len(prefix), ByteOffset(Loc{2, 1}, b))
+}
+
 func check(t *testing.T, before []string, operations []operation, after []string) {
 	assert := assert.New(t)
 
