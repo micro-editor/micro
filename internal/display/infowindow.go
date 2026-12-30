@@ -68,18 +68,24 @@ func (i *InfoWindow) IsActive() bool   { return true }
 func (i *InfoWindow) LocFromVisual(vloc buffer.Loc) buffer.Loc {
 	c := i.Buffer.GetActiveCursor()
 	l := i.Buffer.LineBytes(0)
-	n := util.CharacterCountInString(i.Msg)
-	return buffer.Loc{c.GetCharPosInLine(l, vloc.X-n), 0}
+	v := i.BufView()
+	x := util.Max(0, vloc.X-v.X) + v.StartCol
+	return buffer.Loc{X: c.GetCharPosInLine(l, x)}
 }
 
 func (i *InfoWindow) BufView() View {
+	x := 0
+	if i.HasPrompt && !i.HasYN {
+		// Leave room for a wide character and the cursor on narrow screens.
+		x = util.Min(runewidth.StringWidth(i.Msg), util.Max(0, i.Width-3))
+	}
 	return View{
-		X:         0,
+		X:         x,
 		Y:         i.Y,
-		Width:     i.Width,
+		Width:     i.Width - x,
 		Height:    1,
 		StartLine: SLoc{0, 0},
-		StartCol:  0,
+		StartCol:  i.StartCol,
 	}
 }
 
@@ -95,20 +101,31 @@ func (i *InfoWindow) Clear() {
 	}
 }
 
-func (i *InfoWindow) displayBuffer() {
+func (i *InfoWindow) displayBuffer(v View) {
+	if i.HasYN || v.Width <= 0 {
+		screen.ShowCursor(util.CharacterCountInString(i.Msg), i.Y)
+		return
+	}
 	b := i.Buffer
 	line := b.LineBytes(0)
 	activeC := b.GetActiveCursor()
 
-	blocX := 0
-	vlocX := util.CharacterCountInString(i.Msg)
+	tabsize := util.IntOpt(b.Settings["tabsize"])
+	cx := activeC.GetVisualX(false)
+	cw := util.Clamp(runewidth.RuneWidth(activeC.RuneUnder(activeC.X)), 1, v.Width)
+	i.StartCol = util.Clamp(i.StartCol, cx+cw-v.Width, cx)
+	if i.StartCol > 0 && cx+cw < i.StartCol+v.Width {
+		// Bring text back into view after deleting characters or widening the window.
+		end := util.StringWidth(line, util.CharacterCount(line), tabsize)
+		i.StartCol = util.Min(i.StartCol, util.Max(0, end+1-v.Width))
+	}
 
-	tabsize := 4
-	line, nColsBeforeStart, bslice := util.SliceVisualEnd(line, blocX, tabsize)
-	blocX = bslice
+	line, nColsBeforeStart, blocX := util.SliceVisualEnd(line, i.StartCol, tabsize)
+	vlocX := v.X - nColsBeforeStart
 
 	draw := func(r rune, combc []rune, style tcell.Style) {
-		if nColsBeforeStart <= 0 {
+		rw := runewidth.RuneWidth(r)
+		if vlocX >= v.X && vlocX+rw <= i.Width {
 			bloc := buffer.Loc{X: blocX, Y: 0}
 			if activeC.HasSelection() &&
 				(bloc.GreaterEqual(activeC.CurSelection[0]) && bloc.LessThan(activeC.CurSelection[1]) ||
@@ -123,15 +140,12 @@ func (i *InfoWindow) displayBuffer() {
 			}
 
 			screen.SetContent(vlocX, i.Y, r, combc, style)
-			vlocX += runewidth.RuneWidth(r)
 		}
-		nColsBeforeStart--
+		vlocX += rw
 	}
 
-	totalwidth := blocX - nColsBeforeStart
-	for len(line) > 0 {
-		curVX := vlocX
-		curBX := blocX
+	totalwidth := i.StartCol - nColsBeforeStart
+	for len(line) > 0 && vlocX < i.Width {
 		r, combc, size := util.DecodeCharacter(line)
 
 		width := 0
@@ -139,7 +153,7 @@ func (i *InfoWindow) displayBuffer() {
 		switch r {
 		case '\t':
 			width = tabsize - (totalwidth % tabsize)
-			for j := 0; j < width; j++ {
+			for j := 0; j < width && vlocX < i.Width; j++ {
 				draw(' ', nil, i.defStyle())
 			}
 		default:
@@ -149,18 +163,9 @@ func (i *InfoWindow) displayBuffer() {
 
 		blocX++
 		line = line[size:]
-
-		if activeC.X == curBX {
-			screen.ShowCursor(curVX, i.Y)
-		}
 		totalwidth += width
-		if vlocX >= i.Width {
-			break
-		}
 	}
-	if activeC.X == blocX {
-		screen.ShowCursor(vlocX, i.Y)
-	}
+	screen.ShowCursor(v.X+cx-i.StartCol, i.Y)
 }
 
 var keydisplay = []string{"^Q Quit, ^S Save, ^O Open, ^G Help, ^E Command Bar, ^K Cut Line", "^F Find, ^Z Undo, ^Y Redo, ^A Select All, ^D Duplicate Line, ^T New Tab"}
@@ -227,14 +232,18 @@ func (i *InfoWindow) Display() {
 			style = i.errStyle()
 		}
 
+		v := i.BufView()
 		display := i.Msg
+		if i.HasPrompt && !i.HasYN {
+			display = runewidth.Truncate(display, v.X, " ")
+		}
 		for _, c := range display {
 			screen.SetContent(x, i.Y, c, nil, style)
 			x += runewidth.RuneWidth(c)
 		}
 
 		if i.HasPrompt {
-			i.displayBuffer()
+			i.displayBuffer(v)
 		}
 	}
 

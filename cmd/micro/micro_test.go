@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-errors/errors"
@@ -273,6 +274,38 @@ func TestMouse(t *testing.T) {
 	}
 
 	assert.Equal(t, "firstline\nsecondline\nbase content\n", string(data))
+}
+
+func TestCommandBarHorizontalScroll(t *testing.T) {
+	w, h := sim.Size()
+	injectKey(tcell.KeyCtrlE, rune(tcell.KeyCtrlE), tcell.ModCtrl)
+	defer injectKey(tcell.KeyEscape, 0, tcell.ModNone)
+
+	injectString("a" + strings.Repeat("b", w-1))
+	injectKey(tcell.KeyRune, '界', tcell.ModNone)
+	action.InfoBar.Display()
+	r, _, _, _ := sim.GetContent(w-3, h-1)
+	assert.Equal(t, "界", string(r))
+	if screen.UseFake() {
+		_, _, style, _ := sim.GetContent(w-1, h-1)
+		assert.Equal(t, config.DefStyle.Reverse(true), style)
+	} else {
+		x, y, visible := sim.GetCursor()
+		assert.True(t, visible)
+		assert.Equal(t, w-1, x)
+		assert.Equal(t, h-1, y)
+	}
+
+	// Either cell of the wide character must map to the same buffer position.
+	for _, x := range []int{w - 3, w - 2} {
+		loc := action.InfoBar.LocFromVisual(buffer.Loc{X: x, Y: h - 1})
+		assert.Equal(t, w, loc.X)
+	}
+
+	injectKey(tcell.KeyHome, 0, tcell.ModNone)
+	action.InfoBar.Display()
+	r, _, _, _ = sim.GetContent(2, h-1)
+	assert.Equal(t, "a", string(r))
 }
 
 var srTestStart = `foo
