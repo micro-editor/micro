@@ -14,6 +14,8 @@ rules:
     - statement: "\\b(for|if|while|do|else|case|default|switch|_Generic|_Static_assert|static_assert)\\b"
     - statement: "\\b(goto|continue|break|return)\\b"
     - statement: "\\b(asm|fortran)\\b"
+      # Reset highlighting of keywords in header names
+    - default: "^[[:space:]]*#[[:space:]]*include[[:space:]]*<[^>]*>"
     - preproc: "^[[:space:]]*#[[:space:]]*(define|embed|pragma|include|(un|ifn?)def|endif|el(if|ifdef|ifndef|se)|if|line|warning|error|__has_include|__has_embed|__has_c_attribute)"
     - preproc: "^[[:space:]]*_Pragma\\b"
       # GCC builtins

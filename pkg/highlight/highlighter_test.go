@@ -1,6 +1,7 @@
 package highlight
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -116,6 +117,30 @@ rules:
 		keyword := CharacterCountInString(line[:strings.Index(line, "after")])
 		if got := matches[0][keyword]; got != Groups["statement"] {
 			t.Errorf("%q: group at after = %v, want statement", line, got)
+		}
+	}
+}
+
+func TestIncludeHeaderNameNotHighlighted(t *testing.T) {
+	for file, lines := range map[string][]string{
+		"c.yaml":   {"#include <float.h>", "  #  include<float.h> // float"},
+		"cpp.yaml": {"#include <new>", "  #  include<new> // new"},
+	} {
+		syntax, err := os.ReadFile("../../runtime/syntax/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, line := range lines {
+			h := testHighlighter(t, string(syntax))
+			matches := h.HighlightString(line)
+
+			if got := matches[0][0]; got != Groups["preproc"] {
+				t.Errorf("%s: %q: group at directive = %v, want preproc", file, line, got)
+			}
+			if got, ok := matches[0][strings.Index(line, "<")+1]; !ok || got != Groups["default"] {
+				t.Errorf("%s: %q: group at header name = %v, want default", file, line, got)
+			}
 		}
 	}
 }
