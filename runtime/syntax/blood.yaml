@@ -1,0 +1,91 @@
+filetype: blood
+
+detect:
+    filename: "\\.blood$"
+    header: "^#!.*bin/(env +)?blood( |$)"
+
+rules:
+    - identifier: "\\b[a-z_][A-Za-z0-9_]*[[:space:]]*\\("
+
+      # Types and enum variants
+    - type: "\\b[A-Z][A-Za-z0-9_]*\\b"
+    - type: "\\b(bool|str|[ui](8|16|32|64)|f(16|32|64))\\b"
+    - type: "\\b(simd|buf)[[:space:]]*<"
+
+    - statement: "\\b(scope|fork|all|race|race_ok)[[:space:]]*\\{"
+    - statement: "\\b(scope\\([[:space:]]*max_concurrency|with_timeout\\()"
+
+      # Operators and brackets
+    - symbol.operator: "[-+*/%&|^!~=<>.?]"
+    - symbol.brackets: "[(){}]|\\[|\\]"
+
+      # Keywords
+    - statement: "\\b(fn|struct|enum|trait|impl|service|layer|bundle|type|test|prop|namespace|let|const)\\b"
+    - statement: "\\b(pub|priv|mut|move|view|linear|shareable|extern|default|dyn)\\b"
+    - statement: "\\b(if|else|match|loop|while|for|in|continue|return|break|try|catch|defer|errdefer|provide)\\b"
+    - statement: "\\b(requires|ensures|needs|fails|where|from|is|assert|fail|quote)\\b"
+
+      # Constants
+    - constant.bool: "\\b(true|false)\\b"
+    - constant: "\\b(self|Self)\\b"
+    - constant.number: "\\b0([xX][0-9a-fA-F_]+|[oO][0-7_]+|[bB][01_]+)([ui](8|16|32|64))?\\b"
+    - constant.number: "\\b[0-9][0-9_]*(\\.[0-9][0-9_]*)?([eE][-+]?[0-9_]+)?([ui](8|16|32|64)|f(32|64))?\\b"
+
+      # Attributes, quote splices and raw identifiers
+    - preproc: "@#?[A-Za-z0-9_][A-Za-z0-9_.]*"
+    - special: "\\$([A-Za-z_][A-Za-z0-9_]*|\\([A-Za-z_][A-Za-z0-9_]*\\))"
+    - identifier: "\\br#[A-Za-z_][A-Za-z0-9_]*"
+
+    - constant.string:
+        start: "'"
+        end: "'"
+        skip: "\\\\."
+        rules:
+            - constant.specialChar: "\\\\([\"'\\\\nrt0]|x[0-9a-fA-F]{2}|u\\{\\+?[0-9a-fA-F]+\\})"
+
+    - comment: "^#!.*"
+    - comment:
+        start: "//"
+        end: "$"
+        rules:
+            - todo: "(TODO|XXX|FIXME):?"
+
+    - constant.string:
+        start: "\\br####\""
+        end: "\"####"
+        rules: []
+
+    - constant.string:
+        start: "\\br###\""
+        end: "\"###"
+        rules: []
+
+    - constant.string:
+        start: "\\br##\""
+        end: "\"##"
+        rules: []
+
+    - constant.string:
+        start: "\\br#\""
+        end: "\"#"
+        rules: []
+
+    - constant.string:
+        start: "\\br\""
+        end: "\""
+        rules: []
+
+    - constant.string:
+        start: "\"\"\"[[:space:]]*$"
+        end: "^[[:space:]]*\"\"\""
+        rules:
+            - constant.specialChar: "\\\\([\"'\\\\nrt0]|x[0-9a-fA-F]{2}|u\\{\\+?[0-9a-fA-F]+\\})|\\$\\$"
+            - special: "\\$([A-Za-z_][A-Za-z0-9_]*|\\{[^}]*\\})"
+
+    - constant.string:
+        start: "\""
+        end: "\""
+        skip: "\\\\.|\\$\\{('([^'\\\\]|\\\\.[^']*)'|r#\"([^\"]|\"[^#])*\"#|[^{}\"]|\"([^\"\\\\]|\\\\.)*\"|\\{('([^'\\\\]|\\\\.[^']*)'|r#\"([^\"]|\"[^#])*\"#|[^{}\"]|\"([^\"\\\\]|\\\\.)*\")*\\})*\\}"
+        rules:
+            - constant.specialChar: "\\\\([\"'\\\\nrt0]|x[0-9a-fA-F]{2}|u\\{\\+?[0-9a-fA-F]+\\})|\\$\\$"
+            - special: "\\$([A-Za-z_][A-Za-z0-9_]*|\\{[^}]*\\})"
