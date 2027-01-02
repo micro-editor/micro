@@ -189,6 +189,38 @@ func (b *Buffer) FindNext(s string, start, end, from Loc, down bool, useRegex bo
 	return l, found, nil
 }
 
+// FindNextWord is like FindNext, but it finds the given string only if it does
+// not start or end in the middle of a word. Words are the same as in SelectWord,
+// while "\\b" in a regexp knows only words of ASCII characters.
+func (b *Buffer) FindNextWord(s string, start, end, from Loc, down bool) ([2]Loc, bool, error) {
+	wrapped := false
+	for {
+		match, found, err := b.FindNext(s, start, end, from, down, false)
+		if err != nil || !found {
+			return match, found, err
+		}
+		if (down && match[0].LessThan(from)) || (!down && match[1].GreaterThan(from)) {
+			if wrapped {
+				return [2]Loc{}, false, nil
+			}
+			wrapped = true
+		}
+		if !b.isInWord(match[0]) && !b.isInWord(match[1]) {
+			return match, true, nil
+		}
+		if down {
+			from = match[1]
+		} else {
+			from = match[0]
+		}
+	}
+}
+
+// isInWord returns whether there is a word character on both sides of the location
+func (b *Buffer) isInWord(loc Loc) bool {
+	return loc.X > 0 && util.IsWordChar(b.RuneAt(loc.Move(-1, b))) && util.IsWordChar(b.RuneAt(loc))
+}
+
 // ReplaceRegex replaces all occurrences of 'search' with 'replace' in the given area
 // and returns the number of replacements made and the number of characters
 // added or removed on the last line of the range

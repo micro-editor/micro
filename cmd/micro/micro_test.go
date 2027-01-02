@@ -330,7 +330,37 @@ func TestSearchAndReplace(t *testing.T) {
 }
 
 func TestMultiCursor(t *testing.T) {
-	// TODO
+	for _, test := range []struct {
+		content  string
+		expected string
+	}{
+		{"foo foobar foo foo\n", "x foobar x foo\n"},
+		{"über überall über über\n", "x überall x über\n"},
+		{"가나 가나다 가나 가나\n", "x 가나다 x 가나\n"},
+	} {
+		file := createTestFile(t, test.content)
+
+		openFile(file)
+
+		if findBuffer(file) == nil {
+			t.Fatalf("Could not find buffer %s", file)
+		}
+
+		// select the first word, add a cursor for the next one and replace both
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		injectKey(tcell.KeyRune, 'n', tcell.ModAlt)
+		injectString("x")
+
+		injectKey(tcell.KeyCtrlS, rune(tcell.KeyCtrlS), tcell.ModCtrl)
+		injectKey(tcell.KeyEscape, 0, tcell.ModNone)
+
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		assert.Equal(t, test.expected, string(data))
+	}
 }
 
 func TestSettingsPersistence(t *testing.T) {
