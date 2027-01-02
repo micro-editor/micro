@@ -4,9 +4,9 @@ detect:
     filename: "\\.[1-9]x?$"
 
 rules:
-    - green: "\\.(S|T)H.*$"
-    - brightgreen: "\\.(S|T)H|\\.TP"
-    - brightred: "\\.(BR?|I[PR]?).*$"
-    - brightblue: "\\.(BR?|I[PR]?|PP)"
-    - brightwhite: "\\\\f[BIPR]"
-    - yellow: "\\.(br|DS|RS|RE|PD)"
+    - statement: "\\.(S|T)H.*$"
+    - statement: "\\.(S|T)H|\\.TP"
+    - constant: "\\.(BR?|I[PR]?).*$"
+    - identifier: "\\.(BR?|I[PR]?|PP)"
+    - bold default: "\\\\f[BIPR]"
+    - special: "\\.(br|DS|RS|RE|PD)"
