@@ -5,10 +5,10 @@ detect:
     header: "^diff"
 
 rules:
-    - brightgreen: "^\\+.*"
-    - green: "^\\+\\+\\+.*"
-    - brightblue: "^ .*"
-    - brightred: "^-.*"
-    - red: "^---.*"
-    - brightyellow: "^@@.*"
-    - magenta: "^diff.*"
+    - diff-added: "^\\+.*"
+    - diff-added: "^\\+\\+\\+.*"
+    - default: "^ .*"
+    - diff-deleted: "^-.*"
+    - diff-deleted: "^---.*"
+    - diff-modified: "^@@.*"
+    - preproc: "^diff.*"
