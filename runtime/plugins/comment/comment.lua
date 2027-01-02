@@ -9,6 +9,7 @@ local ft = {}
 
 ft["apacheconf"] = "# %s"
 ft["batch"] = ":: %s"
+ft["blood"] = "// %s"
 ft["c"] = "// %s"
 ft["c++"] = "// %s"
 ft["cmake"] = "# %s"

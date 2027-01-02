@@ -27,6 +27,7 @@ but it is only available for certain filetypes:
 
 * apacheconf: `# %s`
 * bat: `:: %s`
+* blood: `// %s`
 * c: `// %s`
 * c++: `// %s`
 * cmake: `# %s`
