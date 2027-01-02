@@ -2146,6 +2146,14 @@ func (h *BufPane) PlayMacro() bool {
 	return true
 }
 
+// findMultiCursor finds the place for the next multiple cursor
+func (h *BufPane) findMultiCursor(search string, from buffer.Loc, down bool) ([2]buffer.Loc, bool, error) {
+	if h.multiWord {
+		return h.Buf.FindNextWord(search, h.Buf.Start(), h.Buf.End(), from, down)
+	}
+	return h.Buf.FindNext(search, h.Buf.Start(), h.Buf.End(), from, down, false)
+}
+
 // SpawnMultiCursor creates a new multiple cursor at the next occurrence of the current selection or current word
 func (h *BufPane) SpawnMultiCursor() bool {
 	spawner := h.Buf.GetCursor(h.Buf.NumCursors() - 1)
@@ -2159,12 +2167,7 @@ func (h *BufPane) SpawnMultiCursor() bool {
 	sel := spawner.GetSelection()
 	searchStart := spawner.CurSelection[1]
 
-	search := string(sel)
-	search = regexp.QuoteMeta(search)
-	if h.multiWord {
-		search = "\\b" + search + "\\b"
-	}
-	match, found, err := h.Buf.FindNext(search, h.Buf.Start(), h.Buf.End(), searchStart, true, true)
+	match, found, err := h.findMultiCursor(string(sel), searchStart, true)
 	if err != nil {
 		InfoBar.Error(err)
 	}
@@ -2304,13 +2307,7 @@ func (h *BufPane) skipMultiCursor(forward bool) bool {
 		searchStart = lastC.CurSelection[0]
 	}
 
-	search := string(sel)
-	search = regexp.QuoteMeta(search)
-	if h.multiWord {
-		search = "\\b" + search + "\\b"
-	}
-
-	match, found, err := h.Buf.FindNext(search, h.Buf.Start(), h.Buf.End(), searchStart, forward, true)
+	match, found, err := h.findMultiCursor(string(sel), searchStart, forward)
 	if err != nil {
 		InfoBar.Error(err)
 	}
